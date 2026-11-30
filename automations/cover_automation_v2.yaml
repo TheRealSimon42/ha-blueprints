@@ -1,5 +1,8 @@
 blueprint:
-  name: s42 - Intelligente Rollladensteuerung V2 (ein Rollladen pro Automation)
+  # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+  # Original: name: s42 - Intelligente Rollladensteuerung V2 (ein Rollladen pro Automation)
+  name: s42 - Intelligente Rollladensteuerung V2 (ein Rollladen pro Automation) - Einmaliges Bewegungs-Öffnen
+  # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
   description: >
     Steuert einen einzelnen Rollladen anhand "seines" Fensters: morgendliches Öffnen,
     Reaktion auf gekippte/geöffnete Fenster inkl. Rückfahr-Logik, Nachtmodus, Sturmschutz,
@@ -144,6 +147,26 @@ blueprint:
                     - motion
                     - occupancy
                     - presence
+        # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+        # Optionaler Helfer, um den Tages-Status "heute bereits durch Bewegung geöffnet"
+        # neustartsicher zu speichern (Fallback ohne Helfer: temporäre Szene).
+        morning_motion_status_helper:
+          name: Status-Helfer für Bewegungs-Öffnen (optional)
+          description: >
+            Optionaler input_boolean-Helfer NUR für dieses Fenster, der
+            sich merkt, ob der Rollladen heute bereits einmal durch Bewegung geöffnet
+            wurde (wird um 00:00 Uhr automatisch zurückgesetzt). Vorteil: übersteht
+            auch Home-Assistant-Neustarts. Bleibt das Feld leer, wird automatisch
+            eine temporäre Szene als Tages-Merker verwendet (funktioniert sofort ohne
+            Helfer, geht jedoch bei einem Neustart von Home Assistant verloren).
+          default: []
+          visible:
+            field: morning_enabled
+            value: true
+          selector:
+            entity:
+              domain: input_boolean
+        # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
         morning_position:
           name: Zielposition für morgens
           description: >
@@ -1162,6 +1185,15 @@ variables:
   morning_use_sun: !input morning_use_sun
   morning_sun_offset: !input morning_sun_offset
   morning_motion_sensor: !input morning_motion_sensor
+  # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+  # Tages-Merker prüfen: Falls ein input_boolean gewählt ist, gilt dessen Zustand ('on'),
+  # sonst wird geprüft, ob die temporäre Merker-Szene für heute existiert.
+  morning_motion_status_helper: !input morning_motion_status_helper
+  morning_motion_done: >-
+    {{ is_state(morning_motion_status_helper, 'on')
+       if (morning_motion_status_helper is string and morning_motion_status_helper | length > 0)
+       else (expand('scene.morning_motion_done_' ~ (cover_entity | slugify)) | count > 0) }}
+  # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
   morning_position: !input morning_position
   night_mode_boolean: !input night_mode_boolean
   night_position: !input night_position
@@ -1273,6 +1305,13 @@ triggers:
     to: "on"
     id: morning_motion
     enabled: !input morning_enabled
+  # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+  # Setzt den Tages-Merker (Helfer oder temporäre Szene) täglich um 00:00 Uhr zurück
+  - trigger: time
+    at: "00:00:00"
+    id: morning_motion_reset
+    enabled: !input morning_enabled
+  # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
   - trigger: state
     entity_id: !input window_sensor
     to:
@@ -1393,18 +1432,28 @@ actions:
   # und schaltet keine Lichter. Durch dürfen nur die Notfall-Trigger selbst und
   # die Fenster-Benachrichtigungen samt Abräumen (bewegen nichts; das
   # Nacht-Nachholen im Abräum-Zweig prüft den Notfall selbst)
+  # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+  # 'morning_motion_reset' ergänzt: Tages-Merker soll um 00:00 Uhr auch bei aktivem Notfall
+  # zurückgesetzt werden (bewegt den Rollladen nicht).
+  # Original: {{ trigger.id | default('') in ['emergency_open', 'emergency_ended', 'window_open_long', 'window_tilted_long', 'window_closed'] or not emergency_active }}
   - condition: >-
       {{ trigger.id | default('') in ['emergency_open', 'emergency_ended', 'window_open_long',
-                                      'window_tilted_long', 'window_closed']
+                                      'window_tilted_long', 'window_closed', 'morning_motion_reset']
          or not emergency_active }}
+  # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
   # Pausier-Helfer: hält die AUTOMATIK an, mit vier Ausnahmen — Notfall-Öffnen
   # (Sicherheit geht vor), Sturmschutz (Hardware-Schutz geht vor),
   # Benachrichtigungs-Aufräumen (bewegt nichts) und der Notification-Knopf
   # (ein bewusster Nutzer-Befehl, wie der Wandtaster). Das Notfall-ENDE bleibt
   # pausiert: den Nachtmodus holt dann das Pause-Ende nach
+  # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+  # 'morning_motion_reset' ergänzt: Tages-Merker soll um 00:00 Uhr auch während einer Pause
+  # zurückgesetzt werden (bewegt den Rollladen nicht).
+  # Original: {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed', 'close_shutter_action'] or not pause_active }}
   - condition: >-
-      {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed', 'close_shutter_action']
+      {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed', 'close_shutter_action', 'morning_motion_reset']
          or not pause_active }}
+  # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
   - choose:
       # --- NOTFALL-ÖFFNEN (Rauchmelder) ---
       - conditions:
@@ -1556,9 +1605,14 @@ actions:
           # Uhrzeit-Untergrenze, ohne Nachtmodus, ohne laufende Beschattung
           # und nur solange der Rollladen noch (nacht-)geschlossen ist —
           # ein tagsüber bewusst geschlossener Rollladen bleibt sonst nicht zu.
+          # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+          # Ergänzt um 'and not morning_motion_done', damit am selben Tag nach manuellem
+          # Schließen nicht erneut durch Bewegung geöffnet wird.
           - >-
             {% if trigger.id == 'morning_motion' %}
+              {# [MOD: Einmaliges Bewegungs-Öffnen] Sperre über Tages-Merker #}
               {{ morning_motion_sensor is string
+                 and not morning_motion_done
                  and is_state('sun.sun', 'above_horizon')
                  and (not (morning_time_entity is string
                            and has_value(morning_time_entity)
@@ -1575,6 +1629,7 @@ actions:
             {% else %}
               {{ morning_motion_sensor is not string }}
             {% endif %}
+          # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
         sequence:
           # Sturm hat immer Vorrang: bei Starkwind wird morgens nicht bewegt
           # (im Panzer-Modus wäre das Öffnen direkt kontraproduktiv)
@@ -1630,6 +1685,47 @@ actions:
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ shading_status_helper }}"
+          # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+          # Tages-Merker setzen, sobald durch Bewegung geöffnet wurde:
+          # Bei gesetztem Helfer wird dieser eingeschaltet, sonst eine temporäre Szene erstellt.
+          - if:
+              - "{{ trigger.id == 'morning_motion' }}"
+            then:
+              - if:
+                  - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 }}"
+                then:
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: "{{ morning_motion_status_helper }}"
+                else:
+                  - action: scene.create
+                    data:
+                      scene_id: "{{ 'morning_motion_done_' ~ (cover_entity | slugify) }}"
+                      snapshot_entities:
+                        - "{{ cover_entity }}"
+          # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
+
+      # === [MOD: Einmaliges Bewegungs-Öffnen] START ===
+      # --- MORGENS-BEWEGUNG: TAGES-MERKER ZURÜCKSETZEN (00:00 UHR) ---
+      - conditions:
+          - condition: trigger
+            id: morning_motion_reset
+        sequence:
+          # Optionalen input_boolean-Helfer zurücksetzen, falls gesetzt und aktiv
+          - if:
+              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 and is_state(morning_motion_status_helper, 'on') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: "{{ morning_motion_status_helper }}"
+          # Temporäre Fallback-Szene löschen, falls vorhanden
+          - if:
+              - "{{ expand('scene.morning_motion_done_' ~ (cover_entity | slugify)) | count > 0 }}"
+            then:
+              - action: scene.delete
+                target:
+                  entity_id: "{{ 'scene.morning_motion_done_' ~ (cover_entity | slugify) }}"
+      # === [MOD: Einmaliges Bewegungs-Öffnen] ENDE ===
 
       # --- NACHTMODUS ---
       - conditions:
