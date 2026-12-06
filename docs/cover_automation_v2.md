@@ -339,6 +339,16 @@ behandeln": Jedes "offen" gilt dann als "gekippt" — der Rollladen fährt auf d
 Kipp-Position statt komplett auf, und die Beschattung läuft weiter, statt zu
 pausieren. Typischer Fall: das Badfenster mit einfachem binärem Kontakt.
 
+**Ich schlafe bei gekipptem Fenster — kann der Rollladen nachts trotzdem auf die
+Nacht-Zielposition?** Ja — im Abschnitt Nachtmodus "Zielposition für nachts auch bei
+gekipptem Fenster" aktivieren. Gekippt zählt nachts dann wie geschlossen: Der
+Nachtmodus fährt auf die Nacht-Zielposition statt auf die Kipp-Position, und Kippen
+während der Nacht fährt den Rollladen nicht mehr hoch, sondern ebenfalls auf die
+Nacht-Zielposition. Ein komplett geöffnetes Fenster bekommt weiterhin die
+Nachtposition bei offenem Fenster, tagsüber bleibt die Kipp-Position. Mit "Öffnen wie
+Kippen behandeln" gilt das auch für jedes "offen" — dann nicht an Balkon- oder
+Terrassentüren verwenden (Aussperr-Gefahr).
+
 **Kann ich die Automation zeitweise anhalten?** Ja — im Abschnitt "Pausieren" einen
 oder mehrere `input_boolean`-Helfer auswählen. Die Logik ist wählbar: "AN
 pausiert" für Helfer wie "Aufnahme läuft", oder "AUS pausiert" für Aktiv-Schalter
