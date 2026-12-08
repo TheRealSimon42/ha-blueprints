@@ -904,6 +904,53 @@ def case_solar_heating_not_forced_twice(t: Ctx) -> None:
     t.expect_stays(0, 6)
 
 
+# ---- Automatik-Fahrten während des Lüftens (#34, #72) --------------------------------------------
+@case(ticks=True)
+def case_shading_end_invalidates_snapshot(t: Ctx) -> None:
+    """Doku (FAQ): endet die Beschattung während des Lüftens, gilt die gemerkte Position als veraltet."""
+    t.virtual(t.win3, "closed")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, window_sensor=t.win3))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1, timeout=30)
+    t.virtual(t.win3, "tilted")
+    time.sleep(4)  # Fenster-Trigger (2 s) merkt sich die Beschattungs-Position
+    t.virtual(t.temp, "20")
+    t.tick()
+    t.expect_position(100, timeout=30)
+    t.virtual(t.win3, "closed")
+    t.expect_stays(100, 6)
+
+
+@case(ticks=True)
+def case_solar_heating_invalidates_snapshot(t: Ctx) -> None:
+    """Doku (FAQ): öffnet das Sonnenheizen während des Lüftens, fährt der Rollladen danach nicht wieder zu."""
+    t.virtual(t.win3, "closed")
+    t.virtual(t.temp, "5")
+    t.set_cover(0)
+    t.install(
+        window_sensor=t.win3, solar_heating_enabled=True, solar_heating_status_helper=t.heat,
+        shading_temp_sensor=t.temp, morning_enabled=False,
+    )  # fmt: skip
+    t.virtual(t.win3, "tilted")
+    t.expect_position(20)
+    t.tick()
+    t.expect_position(100, timeout=30)
+    t.virtual(t.win3, "closed")
+    t.expect_stays(100, 6)
+
+
+@case()
+def case_deleted_pause_helper_does_not_pause(t: Ctx) -> None:
+    """Doku (FAQ): es pausiert nur, wenn alle Helfer im Pausier-Zustand stehen; ein gelöschter tut das nie (#19)."""
+    t.set_cover(100)
+    t.turn_on(t.pause)
+    t.install(night_mode_boolean=t.night, pause_boolean=[t.pause, "input_boolean.geloescht"])
+    t.turn_on(t.night)
+    t.expect_position(0)
+
+
 # ---- Leerfahrten in der Endlage (#107) ------------------------------------------------------------
 def _calls_when_window_opens(t: Ctx, state: str, attrs: dict) -> List[str]:
     """Befehle an einen gemeldeten (nicht echten) Rollladen, wenn das Fenster aufgeht."""
