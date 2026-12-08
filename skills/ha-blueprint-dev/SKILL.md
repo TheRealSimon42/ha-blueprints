@@ -124,6 +124,11 @@ angefasst wird.
 3. **Lokal validieren:** `python3 scripts/validate_blueprint.py <datei>` (im Skill-Ordner).
    Das Script prüft YAML, !input-Referenzen, Pflichtfelder, Legacy-Syntax und die
    bekannten Template-Fallen. Fehler beheben, bevor irgendetwas deployt wird.
+   Danach den **Verhaltenstest** laufen lassen: `python3 tests/cover_behaviour_test.py`
+   (braucht Docker, rund 90 Sekunden, Anleitung in `tests/README.md`). Er spielt die
+   Rollladensteuerung in einem echten Home Assistant durch. Zu jedem Bugfix gehört ein
+   Fall, der auf dem alten Stand rot ist (`--blueprint <alte datei>`). Neue Auf-/Zu-Befehle
+   in Komfort-Zweigen brauchen die Endlagen-Prüfung, sonst läuft der Motor leer an (#107).
 4. Kritische Templates mit `ha_eval_template` gegen die Live-Instanz testen
    (mehrere Testfälle, auch die Leerwert-/Grenzfälle).
 5. **Deploy aufs Testsystem:** Datei nach
