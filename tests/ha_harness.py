@@ -258,6 +258,7 @@ class HomeAssistant:
         self.ws: Optional[WSClient] = None
         self.log_path = CONFIG_DIR / "home-assistant.log"
         self._events: List[Tuple[float, str, str, Optional[float]]] = []
+        self._cover_calls: List[Tuple[float, str, str]] = []
         self._ev_lock = threading.Lock()
         self._install_lock = threading.Lock()
         self.clock_offset = 0.0  # HA-Zeit minus Host-Zeit
@@ -301,6 +302,7 @@ class HomeAssistant:
         self._wait_running()
         self.ws = WSClient(self.token)
         self.ws.subscribe("state_changed", self._on_state_changed)
+        self.ws.subscribe("call_service", self._on_call_service)
         offset = self.utc_now() - time.time()
         self.clock_offset = offset
 
@@ -459,6 +461,20 @@ class HomeAssistant:
         pos = new.get("attributes", {}).get("current_position")
         with self._ev_lock:
             self._events.append((time.monotonic(), data["entity_id"], new["state"], pos))
+
+    def _on_call_service(self, event: dict) -> None:
+        data = event.get("data", {})
+        if data.get("domain") != "cover":
+            return
+        targets = data.get("service_data", {}).get("entity_id", [])
+        with self._ev_lock:
+            for entity_id in [targets] if isinstance(targets, str) else targets:
+                self._cover_calls.append((time.monotonic(), entity_id, data["service"]))
+
+    def cover_calls_since(self, t0: float, entity_id: str) -> List[str]:
+        """Fahrbefehle an einen Rollladen, auch solche ohne Positionsänderung."""
+        with self._ev_lock:
+            return [s for (t, e, s) in self._cover_calls if e == entity_id and t >= t0]
 
     def events_since(self, t0: float, entity_id: str) -> List[Tuple[float, Optional[float]]]:
         with self._ev_lock:
