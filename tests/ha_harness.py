@@ -34,7 +34,7 @@ CONTAINER = "blueprint-test"  # fest verdrahtet: nur dieser Container wird je en
 IMAGE = os.environ.get("BPTEST_IMAGE", "ghcr.io/home-assistant/home-assistant:stable")
 PORT = int(os.environ.get("BPTEST_PORT", "18126"))
 HOST = "127.0.0.1"
-RIGS = 64  # Anzahl vorbereiteter, voneinander unabhängiger Prüfstände (Rigs)
+RIGS = 128  # Anzahl vorbereiteter, voneinander unabhängiger Prüfstände (Rigs)
 
 
 class HAError(RuntimeError):
