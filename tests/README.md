@@ -1,0 +1,103 @@
+# Verhaltenstest für die Rollladensteuerung V2
+
+Der CI-Lauf prüft nur Syntax und Blueprint-Regeln (yamllint, prettier, `validate_blueprint.py`).
+Dieser Test prüft das **Verhalten**: Er startet ein echtes Home Assistant in Docker, legt aus
+dem Blueprint Automationen mit Test-Entitäten an, setzt Zustände (Fenster, Nachtmodus, Sonne,
+Wind, Temperatur, Uhrzeit) und liest die Position des Rollladens. Er soll **vor jedem Merge**
+laufen, weil Änderungen am Blueprint sofort in echten Wohnungen ankommen.
+
+Die Erwartungen stammen aus `docs/cover_automation_v2.md` und den Input-Beschreibungen, nicht
+aus dem Code des Blueprints. Jeder Fall nennt in seiner Beschreibung, was er prüft
+(`python3 tests/cover_behaviour_test.py --list`).
+
+## Voraussetzungen
+
+- Docker läuft (hier: Colima), Image `ghcr.io/home-assistant/home-assistant:stable` ist lokal
+  vorhanden oder wird beim ersten Lauf geladen.
+- Python ab 3.9, keine zusätzlichen Pakete (nur Standardbibliothek).
+- Der Container heißt immer `blueprint-test` und ist der einzige, den der Test anlegt und
+  entfernt. Host-Port 18126 (anders mit `BPTEST_PORT=...`). Die temporäre HA-Konfiguration liegt
+  in `tests/.ha-config/` (gitignored, wird nach dem Lauf geleert) — Colima bindet nur das
+  Home-Verzeichnis ein.
+
+## Aufruf
+
+```bash
+python3 tests/cover_behaviour_test.py                       # alle Fälle, Blueprint aus dem Repo
+python3 tests/cover_behaviour_test.py --blueprint /pfad/zur/cover_automation_v2.yaml
+BPTEST_BLUEPRINT=/pfad/zur/datei.yaml python3 tests/cover_behaviour_test.py   # gleiches per Umgebung
+python3 tests/cover_behaviour_test.py -k night              # nur Fälle, deren Name "night" enthält
+python3 tests/cover_behaviour_test.py --real-ticks          # mit den echten 5-Minuten-Ticks
+python3 tests/cover_behaviour_test.py --list                # Fälle mit Beschreibung
+python3 tests/cover_behaviour_test.py --keep                # Container nach dem Lauf behalten
+```
+
+Laufzeit im schnellen Modus: gut eineinhalb Minuten (Start von Home Assistant etwa 4 Sekunden, der
+Rest sind echte Wartezeiten). Ausgang `0` = alles grün, `1` = mindestens ein Fall rot, `2` = Testumgebung nicht startbar.
+Mit `--blueprint` lässt sich dieselbe Fallliste gegen die Datei eines PR-Branches laufen
+(`git show origin/<branch>:automations/cover_automation_v2.yaml > /tmp/pr.yaml`).
+
+Die Fälle laufen parallel (jeder auf einem eigenen Prüfstand mit eigenem Rollladen und eigenen
+Helfern), das Gesamtergebnis steht am Ende. Bei einem roten Fall gibt der Test die
+Positionsverläufe und den Trace der Automation (Trigger, gewählte Zweige) aus.
+
+## Was geprüft wird
+
+Rund 50 Fälle in diesen Gruppen: Nachtmodus (schließen, Zielposition, offenes/gekipptes Fenster),
+Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
+„Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
+(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung), Sonnenschutz (Start, Ende, manueller Eingriff,
+Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
+Pausieren, Notfall-Öffnen und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
+und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts passieren“) oder Gegenproben.
+
+## Wie die Zeit behandelt wird
+
+- **Uhrzeit-Fälle (Morgens öffnen):** echte Uhr. Der `input_datetime`-Helfer wird auf „jetzt + 5–12
+  Sekunden“ gesetzt (HA-Ortszeit, abgefragt per Template) und der echte `time`-Trigger feuert.
+  Grenze: Kurz vor Mitternacht warten die Fälle bis nach der Tagesgrenze.
+- **Fenster-Verzögerungen (2 s), Rückfahr-Zeitfenster (1 Minute):** echte Wartezeiten. Die
+  beiden Fälle zum Zeitfenster (`window_open_beyond_timeout_no_restore`, `force_close_after_timeout`)
+  brauchen deshalb je gut eine Minute und bestimmen die Gesamtlaufzeit.
+- **5-Minuten-Takt (Sonnenschutz, Sonnenheizen):** Standard ist der **schnelle Modus**. Der Test
+  ersetzt in einer Kopie des Blueprints die beiden `time_pattern`-Trigger `shading_tick` und
+  `solar_heating_tick` durch ein Event und löst es selbst aus; alles andere (Bedingungen, Zweige,
+  Aktionen) ist unverändert. Grenze: Der `time_pattern`-Trigger selbst und sein `enabled:` sind in diesem
+  Modus nicht geprüft. Passt die Struktur der beiden Trigger nicht mehr zum erwarteten Text, bricht der
+  Test mit einer Meldung ab, statt still etwas anderes zu testen. Mit `--real-ticks` bleibt der
+  echte Trigger, und der Test wartet auf die echten Minuten :00/:05/:10 …, das dauert wegen drei
+  aufeinanderfolgender Ticks 10 bis 15 Minuten (gemessen: 14 Minuten).
+- Eine kontrollierte Uhr (z. B. libfaketime im Container) wurde nicht ausprobiert: Sie müsste in das
+  Image nachinstalliert werden, und ein Zeitsprung auf der Monotonic-Uhr des asyncio-Loops gilt als
+  heikel. Der Test kommt ohne aus.
+
+## Selbsttest: erkennt der Test Fehler?
+
+`--mutate NAME` macht an der Blueprint-Kopie absichtlich eine Stelle kaputt (die Datei im Repo bleibt
+unverändert). Jede Mutation muss mindestens einen Fall rot machen:
+
+| Name                      | Mutation                                                     |
+| ------------------------- | ------------------------------------------------------------ |
+| `restore-ignores-night`   | Nachtprüfung beim Zurückfahren nach dem Lüften entfernt      |
+| `shading-end-position`    | Beschattung fährt am Ende auf 0 % statt auf die Zielposition |
+| `frost-ignored-on-window` | Frostschutz beim Fenster-Öffnen abgeschaltet                 |
+| `storm-ignores-window`    | Sturmschutz ignoriert offene Fenster                         |
+
+## Bekannte Abweichungen
+
+Zeigt ein Fall, dass das Verhalten der Doku widerspricht, wird er nicht angepasst, sondern in
+`KNOWN_DEVIATIONS` (in `cover_behaviour_test.py`) mit Begründung eingetragen. Er zählt dann als
+„bekannte Abweichung“ statt als Fehler; besteht er später unerwartet, meldet der Test das, damit der
+Eintrag entfernt wird. Aktuell ist die Liste leer.
+
+## Nicht abgedeckt
+
+- Benachrichtigungen an Handys (`mobile_app`-Geräte, Tags, `clear_notification`) und der Moskito-Modus
+  (Lichter eines Bereichs).
+- Öffnen zum Sonnenaufgang (`sun`-Trigger, Offset) — der Sonnenaufgang lässt sich ohne Uhrsteuerung
+  nicht herbeiführen.
+- Echte Rollladen-Hardware: Der Test-Rollladen fährt sofort (Template-Cover über `input_number`),
+  Fahrzeiten, `opening`/`closing` und Funkausfälle gibt es nicht.
+- Neustart von Home Assistant mit laufendem Zustand (verlorene Szenen, Helfer-Wiederherstellung),
+  `unavailable`-Blips von Sensoren, mehrere Instanzen gleichzeitig am selben Helfer.
+- Kombinationen jenseits der einzelnen Fälle (Beschattung + Sonnenheizen am selben Fenster u. a.).
