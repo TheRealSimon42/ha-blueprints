@@ -904,6 +904,93 @@ def case_solar_heating_not_forced_twice(t: Ctx) -> None:
     t.expect_stays(0, 6)
 
 
+# ---- Zielposition für nachts auch bei gekipptem Fenster (#121) -----------------------------------
+def _night_tilted_inputs(t: Ctx, **extra) -> dict:
+    inputs = dict(window_sensor=t.win3, night_mode_boolean=t.night, night_position_when_tilted=True)
+    inputs.update(extra)
+    return inputs
+
+
+@case()
+def case_night_tilted_option_closes(t: Ctx) -> None:
+    """Input-Beschreibung: mit dem Schalter schließt der Nachtmodus auch bei gekipptem Fenster ganz."""
+    t.virtual(t.win3, "tilted")
+    t.set_cover(100)
+    t.install(**_night_tilted_inputs(t))
+    t.turn_on(t.night)
+    t.expect_position(0)
+
+
+@case()
+def case_night_tilted_option_target_position(t: Ctx) -> None:
+    """Input-Beschreibung: es gilt die Zielposition für nachts (hier 10 %), nicht die Kipp-Position."""
+    t.virtual(t.win3, "tilted")
+    t.set_cover(100)
+    t.install(**_night_tilted_inputs(t, night_position=10))
+    t.turn_on(t.night)
+    t.expect_position(10)
+
+
+@case()
+def case_night_tilted_option_open_window(t: Ctx) -> None:
+    """Input-Beschreibung: ein komplett offenes Fenster bekommt weiterhin die Lüftungsposition (Aussperr-Schutz)."""
+    t.virtual(t.win3, "open")
+    t.set_cover(100)
+    t.install(**_night_tilted_inputs(t))
+    t.turn_on(t.night)
+    t.expect_position(15)
+
+
+@case()
+def case_night_tilted_option_tilting_at_night(t: Ctx) -> None:
+    """Input-Beschreibung: Kippen während der Nacht fährt nicht hoch und sendet in der Endlage keinen Befehl."""
+    t.virtual(t.win3, "closed")
+    t.set_cover(0)
+    t.turn_on(t.night)
+    t.install(**_night_tilted_inputs(t))
+    mark = t.now_marker()
+    t.virtual(t.win3, "tilted")
+    t.expect_stays(0, 6)
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+
+
+@case()
+def case_night_tilted_option_open_to_tilted(t: Ctx) -> None:
+    """PR #121: wird das Fenster nachts von offen auf gekippt gestellt, geht es auf die Nacht-Zielposition."""
+    t.virtual(t.win3, "open")
+    t.set_cover(100)
+    t.install(**_night_tilted_inputs(t))
+    t.turn_on(t.night)
+    t.expect_position(15)
+    t.virtual(t.win3, "tilted")
+    t.expect_position(0)
+
+
+@case()
+def case_night_tilted_option_by_day(t: Ctx) -> None:
+    """Input-Beschreibung: tagsüber bleibt es bei der Kipp-Position."""
+    t.virtual(t.win3, "closed")
+    t.set_cover(0)
+    t.install(**_night_tilted_inputs(t))
+    t.virtual(t.win3, "tilted")
+    t.expect_position(20)
+    t.virtual(t.win3, "closed")
+    t.expect_position(0)
+
+
+@case()
+def case_night_tilted_option_after_pause(t: Ctx) -> None:
+    """PR #121: auch das Nachholen nach der Pause nutzt bei gekipptem Fenster die Nacht-Zielposition."""
+    t.virtual(t.win3, "tilted")
+    t.set_cover(100)
+    t.turn_on(t.pause)
+    t.install(**_night_tilted_inputs(t, pause_boolean=[t.pause]))
+    t.turn_on(t.night)
+    t.expect_stays(100, 4)
+    t.turn_off(t.pause)
+    t.expect_position(0)
+
+
 # ---- Automatik-Fahrten während des Lüftens (#34, #72) --------------------------------------------
 @case(ticks=True)
 def case_shading_end_invalidates_snapshot(t: Ctx) -> None:

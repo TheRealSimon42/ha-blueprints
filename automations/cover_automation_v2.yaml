@@ -2387,9 +2387,15 @@ actions:
                             data:
                               position: !input night_position
                         else:
-                          - action: cover.close_cover
-                            target:
-                              entity_id: !input cover
+                          - if:
+                              - >-
+                                {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 0
+                                       and states(cover_entity) in ['open', 'closed']
+                                       and not state_attr(cover_entity, 'assumed_state')) }}
+                            then:
+                              - action: cover.close_cover
+                                target:
+                                  entity_id: !input cover
               - conditions:
                   - >-
                     {{ (trigger.to_state.state | lower) == 'tilted'
