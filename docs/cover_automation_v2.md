@@ -321,6 +321,12 @@ morgendliche Öffnen, wird stattdessen deren Zustand hergestellt — die gemerkt
 Position gilt als veraltet, sobald die Automatik den Rollladen aus anderem Grund
 legitim bewegt hat.
 
+**Fährt der Rollladen auch, wenn er schon ganz offen oder zu ist?** Nein. Meldet er 0 %
+bzw. 100 %, spart sich die Automation den Fahrbefehl, weil manche Aktoren den Motor
+sonst kurz gegen die Endlage laufen lassen. Notfall-Öffnen, Sturmschutz und der
+"Rollladen schließen"-Knopf senden ihren Befehl immer. Das gilt auch für Rollläden, die
+ihre Position nicht melden oder nur schätzen.
+
 **Kann ich denselben Status-Helfer für mehrere Fenster verwenden?** Nein — er
 speichert den Zustand genau eines Fensters. Ein geteilter Helfer führt zu falschem
 Öffnen/Schließen.
