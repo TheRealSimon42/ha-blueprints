@@ -1397,6 +1397,12 @@ actions:
       {{ trigger.id | default('') in ['emergency_open', 'emergency_ended', 'window_open_long',
                                       'window_tilted_long', 'window_closed']
          or not emergency_active }}
+  # Keine Leerfahrten: Manche Aktoren (z.B. Shelly 2PM) schalten den Motor auch
+  # dann ein, wenn der Rollladen schon in der Endlage steht. Die Auf-/Zu-Befehle
+  # der Komfort-Zweige prüfen deshalb direkt vor der Fahrt die Position. Gefahren
+  # wird trotzdem, wenn der Rollladen gerade läuft (die Position hinkt dann nach)
+  # oder seine Stellung nur annimmt (assumed_state) bzw. gar nicht meldet.
+  # Notfall, Sturmschutz und der Notification-Knopf fahren immer
   # Pausier-Helfer: hält die AUTOMATIK an, mit vier Ausnahmen — Notfall-Öffnen
   # (Sicherheit geht vor), Sturmschutz (Hardware-Schutz geht vor),
   # Benachrichtigungs-Aufräumen (bewegt nichts) und der Notification-Knopf
@@ -1492,9 +1498,15 @@ actions:
                         data:
                           position: !input night_position
                     else:
-                      - action: cover.close_cover
-                        target:
-                          entity_id: !input cover
+                      - if:
+                          - >-
+                            {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 0
+                                   and states(cover_entity) in ['open', 'closed']
+                                   and not state_attr(cover_entity, 'assumed_state')) }}
+                        then:
+                          - action: cover.close_cover
+                            target:
+                              entity_id: !input cover
 
       # --- MORGENS ÖFFNEN (Uhrzeit, Sonnenaufgang oder Bewegung) ---
       - conditions:
@@ -1684,9 +1696,15 @@ actions:
                     data:
                       position: !input night_position
                 else:
-                  - action: cover.close_cover
-                    target:
-                      entity_id: !input cover
+                  - if:
+                      - >-
+                        {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 0
+                               and states(cover_entity) in ['open', 'closed']
+                               and not state_attr(cover_entity, 'assumed_state')) }}
+                    then:
+                      - action: cover.close_cover
+                        target:
+                          entity_id: !input cover
 
       # --- STURMSCHUTZ ---
       - conditions:
@@ -1799,9 +1817,15 @@ actions:
                         data:
                           position: !input night_position
                     else:
-                      - action: cover.close_cover
-                        target:
-                          entity_id: !input cover
+                      - if:
+                          - >-
+                            {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 0
+                                   and states(cover_entity) in ['open', 'closed']
+                                   and not state_attr(cover_entity, 'assumed_state')) }}
+                        then:
+                          - action: cover.close_cover
+                            target:
+                              entity_id: !input cover
 
       # --- SONNENSCHUTZ ---
       - conditions:
@@ -2231,9 +2255,15 @@ actions:
                     data:
                       position: !input night_position
                 else:
-                  - action: cover.close_cover
-                    target:
-                      entity_id: !input cover
+                  - if:
+                      - >-
+                        {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 0
+                               and states(cover_entity) in ['open', 'closed']
+                               and not state_attr(cover_entity, 'assumed_state')) }}
+                    then:
+                      - action: cover.close_cover
+                        target:
+                          entity_id: !input cover
 
       # --- NOTIFICATION-ACTION: ROLLLADEN SCHLIESSEN ---
       - conditions:
@@ -2302,9 +2332,15 @@ actions:
                             data:
                               position: !input frost_max_position
                     else:
-                      - action: cover.open_cover
-                        target:
-                          entity_id: !input cover
+                      - if:
+                          - >-
+                            {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 100
+                                   and states(cover_entity) in ['open', 'closed']
+                                   and not state_attr(cover_entity, 'assumed_state')) }}
+                        then:
+                          - action: cover.open_cover
+                            target:
+                              entity_id: !input cover
                   # Beschattungs-Status freigeben: Das Öffnen fürs Lüften ist kein
                   # manueller Eingriff — nach dem Schließen (oder Timeout) darf der
                   # nächste Tick wieder beschatten, statt bis Tagesende zu pausieren
@@ -2371,9 +2407,15 @@ actions:
                   # Während der Pause wird auch nach Timeout nichts bewegt
                   - "{{ not pause_now }}"
                 then:
-                  - action: cover.close_cover
-                    target:
-                      entity_id: !input cover
+                  - if:
+                      - >-
+                        {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 0
+                               and states(cover_entity) in ['open', 'closed']
+                               and not state_attr(cover_entity, 'assumed_state')) }}
+                    then:
+                      - action: cover.close_cover
+                        target:
+                          entity_id: !input cover
             else:
               - choose:
                   # Fenster zu + Nachtmodus inzwischen aktiv → schließen statt restaurieren
@@ -2390,9 +2432,15 @@ actions:
                             data:
                               position: !input night_position
                         else:
-                          - action: cover.close_cover
-                            target:
-                              entity_id: !input cover
+                          - if:
+                              - >-
+                                {{ not (state_attr(cover_entity, 'current_position') | int(-1) == 0
+                                       and states(cover_entity) in ['open', 'closed']
+                                       and not state_attr(cover_entity, 'assumed_state')) }}
+                            then:
+                              - action: cover.close_cover
+                                target:
+                                  entity_id: !input cover
                   # Normalfall: Ausgangsposition wiederherstellen (nur wenn der
                   # Snapshot existiert, kein Sturm aktiv ist und keine Pause läuft).
                   # Existenz via expand

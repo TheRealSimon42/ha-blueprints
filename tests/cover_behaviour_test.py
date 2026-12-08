@@ -904,6 +904,60 @@ def case_solar_heating_not_forced_twice(t: Ctx) -> None:
     t.expect_stays(0, 6)
 
 
+# ---- Leerfahrten in der Endlage (#107) ------------------------------------------------------------
+def _calls_when_window_opens(t: Ctx, state: str, attrs: dict) -> List[str]:
+    """Befehle an einen gemeldeten (nicht echten) Rollladen, wenn das Fenster aufgeht."""
+    cover = "cover.virtual_%d" % t.idx
+    t.virtual(t.win, "off")
+    t.virtual(cover, state, attrs)
+    t.install(cover=cover, window_sensor=t.win)
+    mark = t.now_marker()
+    t.virtual(t.win, "on")
+    time.sleep(5)  # 2 s Verzögerung des Fenster-Triggers plus Reserve
+    return t.ha.cover_calls_since(mark, cover)
+
+
+def _expect_calls(t: Ctx, calls: List[str], expected: List[str]) -> None:
+    if calls != expected:
+        raise CaseFailure("Fahrbefehle %r statt %r" % (calls, expected))
+
+
+@case()
+def case_no_open_command_when_open(t: Ctx) -> None:
+    """Doku (FAQ): steht der Rollladen schon auf 100 %, sendet das Fensteröffnen keinen Fahrbefehl."""
+    _expect_calls(t, _calls_when_window_opens(t, "open", {"current_position": 100}), [])
+
+
+@case()
+def case_open_command_while_closing(t: Ctx) -> None:
+    """Sicherheit: fährt der Rollladen gerade zu, wird geöffnet, auch wenn er noch 100 % meldet."""
+    _expect_calls(t, _calls_when_window_opens(t, "closing", {"current_position": 100}), ["open_cover"])
+
+
+@case()
+def case_open_command_with_assumed_state(t: Ctx) -> None:
+    """Doku (FAQ): Rollläden, die ihre Position nur schätzen, bekommen den Befehl immer."""
+    attrs = {"current_position": 100, "assumed_state": True}
+    _expect_calls(t, _calls_when_window_opens(t, "open", attrs), ["open_cover"])
+
+
+@case()
+def case_open_command_without_position(t: Ctx) -> None:
+    """Doku (FAQ): Rollläden ohne Positionsangabe bekommen den Befehl immer ("open" kann halb offen heißen)."""
+    _expect_calls(t, _calls_when_window_opens(t, "open", {}), ["open_cover"])
+
+
+@case()
+def case_no_close_command_when_closed(t: Ctx) -> None:
+    """Doku (FAQ): steht der Rollladen schon auf 0 %, sendet der Nachtmodus keinen Fahrbefehl."""
+    t.set_cover(0)
+    t.install(night_mode_boolean=t.night)
+    mark = t.now_marker()
+    t.turn_on(t.night)
+    time.sleep(4)
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+
+
 # ---- Nur Pflichtfelder --------------------------------------------------------------------------------
 @case(serial=True)
 def case_minimal_inputs_no_errors(t: Ctx) -> None:
