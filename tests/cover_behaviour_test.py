@@ -136,6 +136,8 @@ class Ctx:
         self.frost = "sensor.frost_%d" % i
         self.smoke = "binary_sensor.smoke_%d" % i
         self.pause = "input_boolean.pause_%d" % i
+        self.motion = "binary_sensor.motion_%d" % i
+        self.motion_done = "input_boolean.motion_done_%d" % i
         self.auto_id = "bptest_%s" % name
         self.auto_entity = "automation.t_%s" % name
         self.t0 = time.monotonic()
@@ -549,6 +551,49 @@ def case_morning_motion_opens_only_on_motion(t: Ctx) -> None:
     t.expect_stays(0, 3)
     t.virtual("binary_sensor.motion_%d" % t.idx, "on")
     t.expect_position(100)
+
+
+def _motion_open_then_close_by_hand(t: Ctx, **inputs) -> None:
+    """Bewegung öffnet morgens; danach schließt jemand den Rollladen von Hand wieder ganz."""
+    t.avoid_midnight()
+    t.virtual(t.motion, "off")
+    t.set_cover(0)
+    t.set_morning(-60)  # Uhrzeit-Untergrenze liegt schon hinter uns
+    t.install(morning_time=t.morning, morning_motion_sensor=t.motion, **inputs)
+    t.expect_stays(0, 2)
+    t.virtual(t.motion, "on")
+    t.expect_position(100)
+    t.virtual(t.motion, "off")
+    t.set_cover(0)  # tagsüber von Hand zu (z.B. Beamer)
+
+
+# serial: das Mitternachts-Event gilt für alle Automationen der Testinstanz
+@case(serial=True)
+def case_morning_motion_once_per_day_with_helper(t: Ctx) -> None:
+    """Input-Beschreibung: mit Status-Helfer öffnet die Bewegung nur einmal am Tag; ab 00:00 Uhr wieder."""
+    _motion_open_then_close_by_hand(t, morning_motion_status_helper=t.motion_done)
+    t.virtual(t.motion, "on")  # zweite Bewegung am selben Tag
+    t.expect_stays(0, 5)
+    t.expect_state(t.motion_done, "on")
+    t.virtual(t.motion, "off")
+    t.ha.fire_event(MIDNIGHT_EVENT, {})  # Tageswechsel
+    t.expect_state(t.motion_done, "off")
+    t.virtual(t.motion, "on")
+    t.expect_position(100)
+
+
+# serial: das Mitternachts-Event gilt für alle Automationen der Testinstanz
+@case(serial=True)
+def case_morning_motion_reopens_without_helper(t: Ctx) -> None:
+    """Doku (Grenzen): ohne Status-Helfer öffnet nach dem Schließen von Hand die nächste Bewegung erneut."""
+    _motion_open_then_close_by_hand(t)
+    t.ha.fire_event(MIDNIGHT_EVENT, {})  # Tageswechsel darf ohne Helfer nichts bewegen
+    t.expect_stays(0, 3)
+    t.virtual(t.motion, "on")
+    t.expect_position(100)
+    runs = t.ha.trace_report(t.auto_id)
+    if "FEHLER" in runs:
+        t._fail("Trace enthält Fehler:\n" + runs)
 
 
 @case()
@@ -1158,6 +1203,17 @@ def fast_tick_variant(text: str) -> str:
     )
 
 
+MIDNIGHT_EVENT = "bp_test_midnight"
+MIDNIGHT_RE = re.compile(r'  - trigger: time\n    at: "00:00:00"\n')
+
+
+def midnight_variant(text: str) -> str:
+    """Ersetzt den festen 00:00-Uhr-Trigger durch ein Test-Event (die Uhr lässt sich nicht vorstellen).
+
+    Fehlt der Trigger (ältere Blueprint-Fassung), bleibt der Text unverändert."""
+    return MIDNIGHT_RE.sub('  - trigger: event\n    event_type: %s\n' % MIDNIGHT_EVENT, text)
+
+
 # --------------------------------------------------------------------------
 # Lauf
 # --------------------------------------------------------------------------
@@ -1211,6 +1267,7 @@ def main() -> int:
         text = apply_mutation(text, args.mutate)
     if not args.real_ticks:
         text = fast_tick_variant(text)
+    text = midnight_variant(text)
 
     ha = HomeAssistant(text)
     began = time.time()

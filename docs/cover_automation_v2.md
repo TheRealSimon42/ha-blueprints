@@ -113,7 +113,10 @@ morgens nicht automatisch, sondern erst bei der ersten Bewegung im Raum — frü
 zur Uhrzeit-Untergrenze, nur tagsüber, nicht bei aktivem Nachtmodus und nur, solange
 der Rollladen noch (nacht-)geschlossen ist. Wird der Raum den ganzen Tag nicht
 betreten, bleibt der Rollladen unten und auch die Abend-Fahrt entfällt (er ist ja
-schon zu).
+schon zu). Mit einem eigenen `input_boolean` als **"Status-Helfer für
+Bewegungs-Öffnen"** öffnet die Bewegung nur einmal am Tag: Wird der Rollladen danach
+von Hand wieder geschlossen (z. B. zum Filmeschauen), bleibt er bei der nächsten
+Bewegung zu. Die Automation setzt den Helfer um 00:00 Uhr zurück.
 
 ### Frostschutz
 
@@ -227,6 +230,13 @@ die Einmal-Logik des Sonnenheizens und die Eingriffs-Erkennung auf.
   m/s statt km/h, muss der Grenzwert entsprechend gesetzt werden.
 - **Sturm-Ende:** Nach dem Sturm bleibt der Rollladen in der Schutzposition, bis das
   nächste reguläre Ereignis (Nachtmodus, Morgens, Beschattung) ihn übernimmt.
+- **Bewegungs-Öffnen ohne Status-Helfer** reagiert auf jede Bewegung, solange seine
+  Bedingungen stimmen: Wird der Rollladen tagsüber von Hand wieder komplett
+  geschlossen und dann der Raum betreten, öffnet er erneut. Abhilfe: den
+  "Status-Helfer für Bewegungs-Öffnen" setzen (oder den Pausier-Helfer nutzen).
+- **Status-Helfer für Bewegungs-Öffnen** wird um 00:00 Uhr zurückgesetzt. Läuft Home
+  Assistant um Mitternacht nicht (Neustart, Update), bleibt er an, und die Bewegung
+  öffnet an diesem Tag nicht; den Helfer dann von Hand ausschalten.
 - **Frostschutz** begrenzt die automatischen Fahrten, nicht das Zurückfahren auf eine
   gemerkte Ausgangsposition nach dem Lüften (die war ja bereits erreicht).
 

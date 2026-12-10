@@ -205,7 +205,7 @@ def build_configuration() -> str:
 
     Pro Rig (i): Rollladen `cover.c<i>` (Template-Cover, Position hängt an
     `input_number.pos_<i>`), Helfer für Nachtmodus, Beschattungs-/Sonnenheiz-Status,
-    Pausieren und Morgens-Uhrzeit. Fenster, Wetter, Temperatur und `sun.sun` setzen
+    Pausieren, Bewegungs-Tagesmerker und Morgens-Uhrzeit. Fenster, Wetter, Temperatur und `sun.sun` setzen
     die Tests per `POST /api/states` (kein Integrations-Eigentümer, nichts überschreibt sie).
     """
     lines = [
@@ -231,7 +231,7 @@ def build_configuration() -> str:
     rig_range = range(1, RIGS + 1)
     lines.append("input_boolean:")
     for i in rig_range:
-        for kind in ("night", "shade", "heat", "pause"):
+        for kind in ("night", "shade", "heat", "pause", "motion_done"):
             lines.append("  %s_%d:" % (kind, i))
     lines.append("input_number:")
     for i in rig_range:

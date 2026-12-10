@@ -149,13 +149,13 @@ blueprint:
         morning_motion_status_helper:
           name: Status-Helfer für Bewegungs-Öffnen (optional)
           description: >
-            Optionaler input_boolean-Helfer NUR für dieses Fenster, der sich merkt,
-            ob der Rollladen an einem Tag bereits einmal durch Bewegung geöffnet
-            wurde. Das verhindert, dass bei einem erneuten manuellen vollständigen Schließen  
-            tagsüber (z.B. zum Filme schauen mit einem Beamer) der Rolladen bei der nächsten 
-            Bewegung wieder geöffnet wird. Dieser Helfer wird um 00:00 Uhr automatisch zurückgesetzt.
-            Wird hier kein Helfer angegeben, so erfolgt nach manuellem Schließen tagsüber 
-            ein erneutes Öffnen bei der nächsten Bewegung.
+            Nur zusammen mit "Morgens nur bei Bewegung öffnen": Ein eigener
+            input_boolean-Helfer NUR für dieses Fenster, der sich merkt, dass der
+            Rollladen heute schon einmal durch Bewegung geöffnet wurde. Danach
+            öffnet eine weitere Bewegung am selben Tag nicht mehr, z.B. wenn der
+            Rollladen tagsüber zum Filmeschauen von Hand wieder geschlossen wurde.
+            Die Automation setzt den Helfer um 00:00 Uhr zurück. Ohne Helfer öffnet
+            der Rollladen nach dem Schließen von Hand bei der nächsten Bewegung erneut.
           default: []
           visible:
             field: morning_enabled
@@ -1199,7 +1199,7 @@ variables:
   morning_time_entity: !input morning_time
   morning_use_sun: !input morning_use_sun
   morning_sun_offset: !input morning_sun_offset
-  morning_motion_sensor: !input morning_motion_sensor  
+  morning_motion_sensor: !input morning_motion_sensor
   morning_motion_status_helper: !input morning_motion_status_helper
   morning_motion_done: >-
     {{ morning_motion_status_helper is string
@@ -1442,7 +1442,8 @@ actions:
   # Notfall: Solange ein Notfall-Sensor 'on' meldet, bewegt die Automatik nichts
   # und schaltet keine Lichter. Durch dürfen nur die Notfall-Trigger selbst und
   # die Fenster-Benachrichtigungen samt Abräumen (bewegen nichts; das
-  # Nacht-Nachholen im Abräum-Zweig prüft den Notfall selbst)
+  # Nacht-Nachholen im Abräum-Zweig prüft den Notfall selbst) sowie das
+  # Zurücksetzen des Bewegungs-Tagesmerkers um 00:00 Uhr (bewegt nichts)
   - condition: >-
       {{ trigger.id | default('') in ['emergency_open', 'emergency_ended', 'window_open_long',
                                       'window_tilted_long', 'window_closed', 'morning_motion_reset']
@@ -1453,13 +1454,12 @@ actions:
   # wird trotzdem, wenn der Rollladen gerade läuft (die Position hinkt dann nach)
   # oder seine Stellung nur annimmt (assumed_state) bzw. gar nicht meldet.
   # Notfall, Sturmschutz und der Notification-Knopf fahren immer
-  # Pausier-Helfer: hält die AUTOMATIK an, mit vier Ausnahmen — Notfall-Öffnen
+  # Pausier-Helfer: hält die AUTOMATIK an, mit fünf Ausnahmen — Notfall-Öffnen
   # (Sicherheit geht vor), Sturmschutz (Hardware-Schutz geht vor),
-  # Benachrichtigungs-Aufräumen (bewegt nichts) und der Notification-Knopf
-  # (ein bewusster Nutzer-Befehl, wie der Wandtaster). Das Notfall-ENDE bleibt
+  # Benachrichtigungs-Aufräumen (bewegt nichts), der Notification-Knopf
+  # (ein bewusster Nutzer-Befehl, wie der Wandtaster) und das Zurücksetzen des
+  # Bewegungs-Tagesmerkers um 00:00 Uhr (bewegt nichts). Das Notfall-ENDE bleibt
   # pausiert: den Nachtmodus holt dann das Pause-Ende nach
-  # 'morning_motion_reset' Tages-Merker soll um 00:00 Uhr auch während einer Pause
-  # zurückgesetzt werden (bewegt den Rollladen nicht).
   - condition: >-
       {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed', 'close_shutter_action', 'morning_motion_reset']
          or not pause_active }}
