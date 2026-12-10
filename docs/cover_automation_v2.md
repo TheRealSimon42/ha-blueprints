@@ -406,7 +406,7 @@ Tick nur die Ist-Position mit ihrem berechneten Sollwert:
 - **über 20 %**: Das kann keine Sonnenwanderung sein — ein Mensch war am Werk. Der
   Rollladen wird in Ruhe gelassen.
 
-Diese "Sperre" gilt **bis zum Ende der laufenden Beschattungs-Episode** (Sonne
+Diese "Sperre" gilt standardmäßig **bis zum Ende der laufenden Beschattungs-Episode** (Sonne
 verlässt das Sichtfeld, es kühlt ab, das Zeitfenster endet oder der Nachtmodus
 kommt). Das Episoden-Ende öffnet den Rollladen dann regulär — auch über die manuelle Position hinweg. Am
 nächsten Tag beginnt alles bei null; die Anfangsbewegung ist von der Toleranz
@@ -414,6 +414,18 @@ ausgenommen. Stellst du den Rollladen manuell ungefähr dorthin, wo die Beschatt
 ihn haben will, übernimmt das Nachführen wieder stillschweigend. Sturm, Lüften und
 Morgens-Öffnen zählen dagegen nicht als manuelle Eingriffe — nach ihnen darf sofort
 wieder beschattet werden.
+
+Soll ein Handgriff nicht die ganze Episode lang gelten, begrenzt die **Dauer für
+manuelle Eingriffe** die Sperre zeitlich (z. B. 60 Minuten): Steht der Rollladen
+seit mindestens dieser Dauer still, fährt die Beschattung wieder auf ihre
+Sollposition und führt danach normal nach. Jede weitere Bewegung — etwa ein
+erneuter Handgriff — startet die Wartezeit neu. Das gilt in beide Richtungen: Auch
+ein von Hand weiter geschlossener Rollladen fährt danach wieder auf die
+Sollposition. Geprüft wird im 5-Minuten-Takt der Beschattung, die Rückkehr erfolgt
+also bis zu 5 Minuten nach Ablauf. Gemessen wird wie beim
+[Mindestabstand](#mindestabstand-zwischen-nachführ-fahrten-motorschonung) ab der
+letzten Bewegung (`last_updated`); ist zusätzlich ein Mindestabstand eingestellt,
+muss auch der abgelaufen sein. Mit 0 (Standard) bleibt es beim bisherigen Verhalten.
 
 Wer die Beschattung dauerhaft nicht will, deaktiviert den Schalter "Sonnenschutz
 aktivieren" in der Instanz — der Status-Helfer ist **kein** Ausschalter, er ist das
@@ -573,7 +585,14 @@ prüfen keine Anwesenheit.
 - **Mindestabstand und Eingriffs-Erkennung:** Ein großer Abstand bei kleiner
   _Toleranz für manuelle Eingriffe_ lässt den nachgeholten Schritt wie eine
   Handbetätigung aussehen — das Nachführen ruht dann bis zum Beschattungs-Ende
-  (Richtwerte siehe "Mindestabstand zwischen Nachführ-Fahrten").
+  (Richtwerte siehe "Mindestabstand zwischen Nachführ-Fahrten") oder, mit gesetzter
+  _Dauer für manuelle Eingriffe_, bis diese abgelaufen ist.
+- **Dauer für manuelle Eingriffe und `last_updated`:** Die Wartezeit zählt ab der
+  letzten Aktualisierung des Rollladens, mit denselben Grenzen wie beim Mindestabstand:
+  Ändern sich Attribute ständig (Signalstärke, "zuletzt gesehen") oder schwankt die
+  Positionsmeldung dauernd um ein Prozent, läuft sie nie ab — der Eingriff gilt dann
+  wie bisher bis zum Beschattungs-Ende. Ein Neustart von Home Assistant oder ein
+  kurzes "nicht verfügbar" startet sie neu.
 - **"Nur anwesend" holt nichts nach:** Kommt jemand erst nach Ablauf des Timeouts nach
   Hause, während das Fenster noch offen ist, gibt es keine nachträgliche Meldung — der
   Trigger feuert nur einmal. Mit Erinnerungen bekommt er die nächste Erinnerung: Wer
