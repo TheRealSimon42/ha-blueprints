@@ -56,10 +56,11 @@ Positionsverläufe und den Trace der Automation (Trigger, gewählte Zweige) aus.
 
 ## Was geprüft wird
 
-Rund 50 Fälle in diesen Gruppen: Nachtmodus (schließen, Zielposition, offenes/gekipptes Fenster),
+Rund 90 Fälle in diesen Gruppen: Nachtmodus (schließen, Zielposition, offenes/gekipptes Fenster; Quelle
+Helfer, feste Uhrzeit oder Sonnenhöhe mit frühester/spätester Uhrzeit),
 Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
-(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung), Sonnenschutz (Start, Ende, manueller Eingriff,
+(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung, „Spätestens öffnen um“), Sonnenschutz (Start, Ende, manueller Eingriff,
 Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
 Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
 beim Schließen, Erinnerungen, Zusatz-Dienste) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
@@ -67,6 +68,9 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
 
 ## Wie die Zeit behandelt wird
 
+- **Sonnenhöhe (Nachtmodus nach Sonnenhöhe, „Spätestens öffnen um“):** `sun.sun` setzt der Test per API. Weil
+  es nur eine `sun.sun` gibt, laufen diese Fälle seriell vor den übrigen und stellen den Sonnenstand danach
+  zurück.
 - **Uhrzeit-Fälle (Morgens öffnen):** echte Uhr. Der `input_datetime`-Helfer wird auf „jetzt + 5–12
   Sekunden“ gesetzt (HA-Ortszeit, abgefragt per Template) und der echte `time`-Trigger feuert.
   Grenze: Kurz vor Mitternacht warten die Fälle bis nach der Tagesgrenze.
@@ -123,6 +127,7 @@ Eintrag entfernt wird. Aktuell ist die Liste leer.
   nicht herbeiführen.
 - Echte Rollladen-Hardware: Der Test-Rollladen fährt sofort (Template-Cover über `input_number`),
   Fahrzeiten, `opening`/`closing` und Funkausfälle gibt es nicht.
-- Neustart von Home Assistant mit laufendem Zustand (verlorene Szenen, Helfer-Wiederherstellung),
+- Neustart von Home Assistant mit laufendem Zustand (verlorene Szenen, Helfer-Wiederherstellung); der Fall
+  `night_time_after_restart` startet nur die Automation frisch, nachdem die Nacht-Uhrzeit vorbei ist,
   `unavailable`-Blips von Sensoren, mehrere Instanzen gleichzeitig am selben Helfer.
 - Kombinationen jenseits der einzelnen Fälle (Beschattung + Sonnenheizen am selben Fenster u. a.).
