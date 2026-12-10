@@ -884,6 +884,42 @@ def case_shading_time_window_ends_shading(t: Ctx) -> None:
     t.expect_state(t.shade, "off")
 
 
+# ---- Mindestabstand zwischen Nachführ-Fahrten ------------------------------------------------------------
+# Der Abstand zählt ab last_updated des Rollladens. Ein Fall läuft nur Sekunden, darum prüfen die Fälle das
+# Zurückhalten direkt nach einer Bewegung; das Nachholen nach Ablauf (frühestens 4 Minuten) prüfen sie nicht.
+@case(ticks=True)
+def case_shading_min_interval_holds_tracking(t: Ctx) -> None:
+    """Doku (Mindestabstand): Beginn der Beschattung sofort, das Nachführen wartet, bis der Rollladen so lange stillsteht."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)  # gerade bewegt: der Beginn der Beschattung fährt trotzdem sofort
+    t.install(**_shading_inputs(t, min_move_interval=15))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1, timeout=30)
+    t.expect_state(t.shade, "on")
+    held = shading_target(*SUN_PHASES[1]) + 12  # wie case_shading_follows_sun, aber eben erst bewegt
+    t.set_cover(held)
+    t.tick()
+    t.expect_stays(held, 6)
+    t.expect_state(t.shade, "on")
+
+
+@case(ticks=True)
+def case_solar_heating_min_interval_waits(t: Ctx) -> None:
+    """Doku (Mindestabstand): auch das Öffnen durch Sonnenheizen wartet; der Status-Helfer bleibt dabei aus."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "5")
+    t.set_cover(10)
+    t.set_cover(0)  # gerade bewegt
+    t.install(
+        window_sensor=t.win, solar_heating_enabled=True, solar_heating_status_helper=t.heat,
+        shading_temp_sensor=t.temp, morning_enabled=False, min_move_interval=15,
+    )  # fmt: skip
+    t.tick()
+    t.expect_stays(0, 6)
+    t.expect_state(t.heat, "off")
+
+
 @case(ticks=True)
 def case_solar_heating_opens(t: Ctx) -> None:
     """Doku: Sonnenheizen öffnet einen heruntergelassenen Rollladen bei Sonne und Kälte."""
