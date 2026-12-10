@@ -14,7 +14,8 @@ ist der Rollladen; der Fenstersensor ist optional (festverglaste Fenster!).
 
 - Morgens öffnen: zur Uhrzeit (input_datetime-Helfer), zum Sonnenaufgang mit
   Verschiebung ("später von beiden", optional mit Obergrenze "spätestens um"), oder
-  erst bei Bewegung im Raum; optional als sanftes Wecken in Schritten
+  erst bei Bewegung im Raum; optional als sanftes Wecken in Schritten und an freien Tagen
+  (Wochenende, Workday-Sensor) zu einer anderen Uhrzeit
 - Fenster-Interaktion (offen/gekippt → Position, mit Rückfahr-Logik)
 - Nachtmodus inkl. Lüftungsposition bei offenem Fenster und optionaler
   Nacht-Zielposition; Quelle wählbar: Helfer (input_boolean, Schedule oder

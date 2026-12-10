@@ -87,6 +87,44 @@ blueprint:
           selector:
             entity:
               domain: input_datetime
+        morning_time_weekend:
+          name: Abweichende Uhrzeit an freien Tagen (optional)
+          description: >
+            Ein zweiter input_datetime-Helfer (nur Uhrzeit, ohne Datum), z.B. für
+            später ausschlafen am Wochenende. An freien Tagen ersetzt er die Uhrzeit
+            oben, überall wo sie wirkt: beim Öffnen zur Uhrzeit, als
+            "frühestens ab" für Sonnenaufgang und Bewegung und beim Nachholen am
+            Ende des Nachtmodus. Freie Tage sind Samstag und Sonntag, oder mit dem
+            Arbeitstag-Sensor (nächstes Feld) jeder Tag, an dem er "aus" meldet.
+            Leer lassen = die Uhrzeit oben gilt an allen Tagen (bisheriges
+            Verhalten). Ist der Helfer nicht verfügbar, gilt ebenfalls die Uhrzeit
+            oben.
+          default: []
+          visible:
+            field: morning_enabled
+            value: true
+          selector:
+            entity:
+              domain: input_datetime
+        morning_workday_sensor:
+          name: Arbeitstag-Sensor für die Uhrzeit an freien Tagen (optional)
+          description: >
+            Nur zusammen mit dem Feld davor: Ein Sensor, der an Arbeitstagen "an"
+            und an freien Tagen "aus" meldet, z.B. der binary_sensor der
+            Workday-Integration (kennt auch Feiertage). Schulferien oder Urlaub
+            lassen sich mit einem eigenen Template-Binärsensor oder einem
+            input_boolean abbilden. Leer lassen = freie Tage sind Samstag und
+            Sonntag. Ist der Sensor nicht verfügbar, gilt ebenfalls Samstag und
+            Sonntag.
+          default: []
+          visible:
+            field: morning_enabled
+            value: true
+          selector:
+            entity:
+              filter:
+                - domain: binary_sensor
+                - domain: input_boolean
         morning_use_sun:
           name: Mit dem Sonnenaufgang öffnen
           description: >
@@ -1455,6 +1493,26 @@ variables:
   treat_open_as_tilted: !input treat_open_as_tilted
   morning_enabled: !input morning_enabled
   morning_time_entity: !input morning_time
+  morning_time_weekend: !input morning_time_weekend
+  morning_workday_sensor: !input morning_workday_sensor
+  # Freier Tag: laut Arbeitstag-Sensor ("aus"), ohne bzw. bei nicht verfügbarem
+  # Sensor Samstag und Sonntag
+  morning_free_day: >-
+    {% if morning_workday_sensor is string and has_value(morning_workday_sensor) %}
+      {{ is_state(morning_workday_sensor, 'off') }}
+    {% else %}
+      {{ now().weekday() in [5, 6] }}
+    {% endif %}
+  # Die heute gültige Morgens-Uhrzeit: an freien Tagen der Wochenend-Helfer,
+  # sofern gesetzt und verfügbar, sonst die normale Uhrzeit
+  morning_time_today: >-
+    {%- if morning_free_day
+          and morning_time_weekend is string
+          and has_value(morning_time_weekend) -%}
+      {{ morning_time_weekend }}
+    {%- else -%}
+      {{ morning_time_entity }}
+    {%- endif -%}
   morning_use_sun: !input morning_use_sun
   morning_sun_offset: !input morning_sun_offset
   morning_latest: !input morning_latest
@@ -1477,7 +1535,8 @@ variables:
   # Uhrzeit: Beginn = spätestens = night_close_time. Sonnenhöhe: Beginn =
   # night_earliest, spätestens = night_latest; dazwischen beginnt die Nacht,
   # sobald die Sonne unter night_sun_elevation steht (siehe night_mode_on).
-  # Ende ist das morgendliche Öffnen: die Morgens-Uhrzeit, mit "Mit dem
+  # Ende ist das morgendliche Öffnen: die heute gültige Morgens-Uhrzeit
+  # (morning_time_today, an freien Tagen ggf. die Wochenend-Uhrzeit), mit "Mit dem
   # Sonnenaufgang öffnen" der spätere von Uhrzeit und Sonnenaufgang +
   # Verschiebung (diese höchstens bis morning_latest), ohne beides der
   # Sonnenaufgang (ebenso bei ausgeschaltetem "Morgens öffnen": dann blendet
@@ -1490,10 +1549,10 @@ variables:
   # Variablen zwischen Läufen)
   night_time_window: >-
     {% if night_mode_source in ['time', 'sun'] %}
-      {% set time_end = states(morning_time_entity).split(' ')[-1]
-           if morning_time_entity is string
-              and has_value(morning_time_entity)
-              and state_attr(morning_time_entity, 'has_time')
+      {% set time_end = states(morning_time_today).split(' ')[-1]
+           if morning_time_today is string
+              and has_value(morning_time_today)
+              and state_attr(morning_time_today, 'has_time')
            else none %}
       {% set nr_raw = state_attr('sun.sun', 'next_rising') %}
       {% if nr_raw is none %}
@@ -1663,6 +1722,13 @@ triggers:
   - trigger: time
     at: !input morning_time
     id: morning_open
+    enabled: !input morning_enabled
+  # Abweichende Uhrzeit an freien Tagen: feuert täglich, ob heute ein freier
+  # Tag ist, entscheidet der Morgens-Branch (morning_time_today). Leerer
+  # Helfer (default []) = Trigger ist valide und feuert nie
+  - trigger: time
+    at: !input morning_time_weekend
+    id: morning_open_weekend
     enabled: !input morning_enabled
   # Sonnenaufgangs-Variante des Morgens-Triggers. Ob sie genutzt wird,
   # entscheidet die Bedingung im Morgens-Branch (morning_use_sun) — enabled
@@ -1967,6 +2033,7 @@ actions:
           - condition: trigger
             id:
               - morning_open
+              - morning_open_weekend
               - morning_open_sun
               - morning_open_latest
               - morning_open_night_end
@@ -1983,7 +2050,9 @@ actions:
           # Lücke, fiel das Öffnen im Herbst aus. Die Schätzung bleibt als
           # Rückfall nach einem HA-Neustart (last_changed = Startzeit).
           # time_gate: Uhrzeit-Untergrenze erreicht; split(' ')[-1] macht sie
-          # robust gegen versehentliche Datum+Uhrzeit-Helfer.
+          # robust gegen versehentliche Datum+Uhrzeit-Helfer. Maßgeblich ist die
+          # heute gültige Uhrzeit (morning_time_today, an freien Tagen ggf. die
+          # Wochenend-Uhrzeit); von den beiden Uhrzeit-Triggern zählt nur ihrer.
           # Nachtmodus blockiert Uhrzeit/Sonnenaufgang; dafür holt das
           # Nachtmodus-Ende ein im Nacht-Block verpasstes Öffnen nach — aber
           # nur bei Tag bzw. am Vormittag (Winter-Frühe!), damit ein abends
@@ -2007,10 +2076,10 @@ actions:
                                      else (lc if lc <= est + timedelta(minutes=5) else est) %}
               {% set sun_gate = now() >= sunrise_today + timedelta(minutes=morning_sun_offset | int(0)) %}
             {% endif %}
-            {% set time_gate = not (morning_time_entity is string
-                                    and has_value(morning_time_entity)
-                                    and state_attr(morning_time_entity, 'has_time'))
-                               or now() >= today_at(states(morning_time_entity).split(' ')[-1]) %}
+            {% set time_gate = not (morning_time_today is string
+                                    and has_value(morning_time_today)
+                                    and state_attr(morning_time_today, 'has_time'))
+                               or now() >= today_at(states(morning_time_today).split(' ')[-1]) %}
             {% set night_on = night_mode_source not in ['time', 'sun']
                  and night_mode_boolean is string and is_state(night_mode_boolean, 'on') %}
             {% set latest_on = morning_use_sun and today_at(morning_latest) > today_at('00:00') %}
@@ -2019,18 +2088,23 @@ actions:
                  and (sunrise_today + timedelta(minutes=morning_sun_offset | int(0)) > today_at(morning_latest)
                       if nr_raw is not none else not sun_gate) %}
             {% if trigger.id == 'morning_open' %}
-              {{ (not morning_use_sun or sun_gate or latest_gate) and not night_on }}
+              {{ morning_time_today == morning_time_entity
+                 and (not morning_use_sun or sun_gate or latest_gate) and not night_on }}
+            {% elif trigger.id == 'morning_open_weekend' %}
+              {{ morning_time_today == morning_time_weekend
+                 and morning_time_weekend != morning_time_entity
+                 and (not morning_use_sun or sun_gate or latest_gate) and not night_on }}
             {% elif trigger.id == 'morning_open_sun' %}
               {{ morning_use_sun and time_gate and not sun_late and not night_on }}
             {% elif trigger.id == 'morning_open_latest' %}
               {{ morning_enabled and sun_late and not night_on
-                 and not (morning_time_entity is string
-                          and has_value(morning_time_entity)
-                          and state_attr(morning_time_entity, 'has_time')
-                          and today_at(states(morning_time_entity).split(' ')[-1]) >= today_at(morning_latest)) }}
+                 and not (morning_time_today is string
+                          and has_value(morning_time_today)
+                          and state_attr(morning_time_today, 'has_time')
+                          and today_at(states(morning_time_today).split(' ')[-1]) >= today_at(morning_latest)) }}
             {% elif trigger.id == 'morning_open_night_end' %}
               {{ night_mode_source not in ['time', 'sun']
-                 and ((morning_time_entity is string and has_value(morning_time_entity)) or morning_use_sun)
+                 and ((morning_time_today is string and has_value(morning_time_today)) or morning_use_sun)
                  and time_gate
                  and (not morning_use_sun or sun_gate or latest_gate)
                  and (is_state('sun.sun', 'above_horizon') or now() < today_at('12:00')) }}
@@ -2049,10 +2123,10 @@ actions:
               {{ morning_motion_sensor is string
                  and not morning_motion_done
                  and is_state('sun.sun', 'above_horizon')
-                 and (not (morning_time_entity is string
-                           and has_value(morning_time_entity)
-                           and state_attr(morning_time_entity, 'has_time'))
-                      or now() >= today_at(states(morning_time_entity).split(' ')[-1]))
+                 and (not (morning_time_today is string
+                           and has_value(morning_time_today)
+                           and state_attr(morning_time_today, 'has_time'))
+                      or now() >= today_at(states(morning_time_today).split(' ')[-1]))
                  and not night_mode_on
                  and not (shading_status_helper is string and is_state(shading_status_helper, 'on'))
                  and ((state_attr(cover_entity, 'current_position') is none

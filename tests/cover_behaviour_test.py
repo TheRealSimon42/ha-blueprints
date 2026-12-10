@@ -129,6 +129,8 @@ class Ctx:
         self.shade = "input_boolean.shade_%d" % i
         self.heat = "input_boolean.heat_%d" % i
         self.morning = "input_datetime.morning_%d" % i
+        self.morning_we = "input_datetime.morning_we_%d" % i  # Uhrzeit an freien Tagen
+        self.workday = "binary_sensor.workday_%d" % i  # Arbeitstag-Sensor (an = Arbeitstag)
         self.win = "binary_sensor.win_%d" % i  # binärer Kontakt (on/off)
         self.win3 = "sensor.win3_%d" % i  # Drei-Zustands-Sensor (open/tilted/closed)
         self.weather = "weather.w_%d" % i
@@ -176,8 +178,10 @@ class Ctx:
     def wall_time(self, offset_seconds: int) -> str:
         return self.ha.template("{{ (now() + timedelta(seconds=%d)).strftime('%%H:%%M:%%S') }}" % offset_seconds).strip()
 
-    def set_morning(self, offset_seconds: int) -> None:
-        self.ha.service("input_datetime", "set_datetime", {"entity_id": self.morning, "time": self.wall_time(offset_seconds)})
+    def set_morning(self, offset_seconds: int, entity_id: Optional[str] = None) -> None:
+        self.ha.service(
+            "input_datetime", "set_datetime", {"entity_id": entity_id or self.morning, "time": self.wall_time(offset_seconds)}
+        )
 
     def avoid_midnight(self) -> None:
         """Uhrzeit-Fälle nicht über die Tagesgrenze rechnen (today_at-Vergleich)."""
@@ -513,6 +517,112 @@ def case_window_capitalized_states(t: Ctx) -> None:
     t.expect_position(20)
     t.virtual(t.win3, "Closed")
     t.expect_position(0)
+
+
+# ---- Uhrzeit an freien Tagen ------------------------------------------------------------------------
+def set_weekday(ha, weekday: Optional[int]) -> None:
+    """Wochentag für die Blueprint-Kopie im Test (0 = Montag ... 6 = Sonntag, None = echte Uhr).
+
+    Gilt für alle Automationen der Testinstanz, deshalb laufen die Fälle damit seriell."""
+    ha.set_state(WEEKDAY_SENSOR, "unknown" if weekday is None else str(weekday))
+
+
+def _avoid_midnight_within(t: Ctx, seconds: int) -> None:
+    """Fälle mit Uhrzeiten bis `seconds` in der Zukunft nicht über die Tagesgrenze rechnen."""
+    t.avoid_midnight()
+    left = float(t.ha.template("{{ (today_at('23:59:59') - now()).total_seconds() }}").strip())
+    if left < seconds + 30:
+        time.sleep(left + 125)
+
+
+def _weekend_run(t: Ctx, weekday: Optional[int], normal: int, weekend: Optional[int], **inputs) -> None:
+    """Normale Uhrzeit `normal` s und Wochenend-Uhrzeit `weekend` s ab jetzt; Wochentag fest."""
+    t.avoid_midnight()
+    if weekday is not None:
+        set_weekday(t.ha, weekday)
+    t.set_cover(0)
+    t.set_morning(normal)
+    if weekend is not None:
+        t.set_morning(weekend, t.morning_we)
+        inputs["morning_time_weekend"] = t.morning_we
+    t.install(morning_time=t.morning, **inputs)
+
+
+@case(serial=True)
+def case_morning_weekend_time_on_weekend(t: Ctx) -> None:
+    """Input-Beschreibung: samstags gilt die Uhrzeit für freie Tage statt der normalen Uhrzeit."""
+    try:
+        _weekend_run(t, 5, normal=5, weekend=16)
+        t.expect_stays(0, 10)  # normale Uhrzeit (5 s) ist vorbei, nichts passiert
+        t.expect_position(100, timeout=20)
+    finally:
+        set_weekday(t.ha, None)
+
+
+@case(serial=True)
+def case_morning_weekend_time_not_on_workday(t: Ctx) -> None:
+    """Gegenprobe: mittwochs gilt die normale Uhrzeit, die für freie Tage wirkt nicht."""
+    try:
+        _weekend_run(t, 2, normal=14, weekend=4)
+        t.expect_stays(0, 8)  # Wochenend-Uhrzeit (4 s) ist vorbei, nichts passiert
+        t.expect_position(100, timeout=20)
+    finally:
+        set_weekday(t.ha, None)
+
+
+@case(serial=True)
+def case_morning_weekend_empty_keeps_time(t: Ctx) -> None:
+    """Gegenprobe: ohne Helfer für freie Tage öffnet auch sonntags die normale Uhrzeit (bisheriges Verhalten)."""
+    try:
+        _weekend_run(t, 6, normal=6, weekend=None)
+        t.expect_position(100, timeout=20)
+    finally:
+        set_weekday(t.ha, None)
+
+
+@case()
+def case_morning_workday_sensor_free_day(t: Ctx) -> None:
+    """Input-Beschreibung: meldet der Arbeitstag-Sensor "aus" (Feiertag), gilt die Uhrzeit für freie Tage."""
+    t.virtual(t.workday, "off")
+    _weekend_run(t, None, normal=5, weekend=16, morning_workday_sensor=t.workday)
+    t.expect_stays(0, 10)
+    t.expect_position(100, timeout=20)
+
+
+@case()
+def case_morning_weekend_time_gates_night_end(t: Ctx) -> None:
+    """Input-Beschreibung: am freien Tag holt das Nachtmodus-Ende vor der Uhrzeit für freie Tage nichts nach."""
+    _avoid_midnight_within(t, 300)
+    t.virtual(t.workday, "off")
+    t.turn_on(t.night)
+    _weekend_run(t, None, normal=-60, weekend=300, morning_workday_sensor=t.workday, night_mode_boolean=t.night)
+    t.turn_off(t.night)
+    t.expect_stays(0, 6)
+
+
+@case()
+def case_morning_weekend_time_gates_motion(t: Ctx) -> None:
+    """Input-Beschreibung: am freien Tag öffnet Bewegung erst ab der Uhrzeit für freie Tage."""
+    _avoid_midnight_within(t, 300)
+    t.virtual(t.workday, "off")
+    t.virtual(t.motion, "off")
+    _weekend_run(t, None, normal=-60, weekend=300, morning_workday_sensor=t.workday, morning_motion_sensor=t.motion)
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 6)
+
+
+@case()
+def case_morning_weekend_time_ends_timed_night(t: Ctx) -> None:
+    """Doku (freie Tage): mit Nachtmodus-Quelle "Feste Uhrzeit" endet die Nacht am freien Tag erst zur Uhrzeit für freie Tage."""
+    _avoid_midnight_within(t, 300)
+    t.virtual(t.workday, "off")
+    t.virtual(t.win, "off")
+    _weekend_run(
+        t, None, normal=-60, weekend=300, morning_workday_sensor=t.workday, window_sensor=t.win,
+        night_mode_source="time", night_close_time=t.wall_time(-120),
+    )  # fmt: skip
+    t.virtual(t.win, "on")  # nachts: nur Lüftungsposition statt ganz auf
+    t.expect_position(15, timeout=10)
 
 
 # ---- Sanftes Wecken ------------------------------------------------------------------------------------
@@ -1712,6 +1822,20 @@ def repeat_delay_variant(text: str) -> str:
     return REPEAT_DELAY_RE.sub(lambda m: "%sseconds: %d\n" % (m.group(1), REPEAT_DELAY), text)
 
 
+WEEKDAY_SENSOR = "sensor.bptest_weekday"
+WEEKDAY_RE = re.compile(r"now\(\)\.weekday\(\)")
+
+
+def weekday_variant(text: str) -> str:
+    """Macht den Wochentag steuerbar: `now().weekday()` liest zuerst WEEKDAY_SENSOR (die Uhr lässt sich nicht vorstellen).
+
+    Ist der Sensor nicht gesetzt, gilt der echte Wochentag. Fehlt der Ausdruck (ältere Blueprint-Fassung),
+    bleibt der Text unverändert."""
+    if len(WEEKDAY_RE.findall(text)) > 1:
+        raise SystemExit("now().weekday() kommt mehrfach vor - Wochentag-Ersatz nicht eindeutig.")
+    return WEEKDAY_RE.sub("(states('%s') | int(now().weekday()))" % WEEKDAY_SENSOR, text)
+
+
 MIDNIGHT_EVENT = "bp_test_midnight"
 MIDNIGHT_RE = re.compile(r'  - trigger: time\n    at: "00:00:00"\n')
 
@@ -1777,6 +1901,7 @@ def main() -> int:
     if not args.real_ticks:
         text = fast_tick_variant(text)
     text = midnight_variant(text)
+    text = weekday_variant(text)
     text = notify_delay_variant(text)
     text = repeat_delay_variant(text)
 
