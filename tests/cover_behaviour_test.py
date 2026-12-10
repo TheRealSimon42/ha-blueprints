@@ -1244,7 +1244,10 @@ def _phones(t: Ctx, *places: str) -> List[dict]:
         device_id, webhook_id, tracker = t.ha.register_phone(name)
         t.ha.set_phone_location(webhook_id, place)
         t.expect_state(tracker, place)
-        out.append({"device_id": device_id, "tracker": tracker, "service": "mobile_app_" + name.replace(" ", "_")})
+        out.append({
+            "device_id": device_id, "tracker": tracker, "webhook_id": webhook_id,
+            "service": "mobile_app_" + name.replace(" ", "_"),
+        })  # fmt: skip
     return out
 
 
@@ -1316,6 +1319,79 @@ def case_notify_only_when_home_nobody_home(t: Ctx) -> None:
     runs = t.ha.trace_report(t.auto_id)
     if "FEHLER" in runs:
         t._fail("Trace enthält Fehler:\n" + runs)
+
+
+# ---- Erinnerungen und Zusatz-Dienste ------------------------------------------------------------------
+# Den Abstand der Erinnerungen ersetzt der Test durch REPEAT_DELAY Sekunden (repeat_delay_variant).
+@case()
+def case_notify_reminders(t: Ctx) -> None:
+    """Doku (Erinnerungen): bleibt das Fenster offen, kommt die Meldung im Abstand erneut, höchstens so oft wie eingestellt."""
+    (home,) = _phones(t, "home")
+    t.virtual(t.win, "off")
+    t.set_cover(0)
+    t.install(
+        window_sensor=t.win, notification_device=[home["device_id"]],
+        notification_repeat_interval=5, notification_repeat_max=2,
+    )  # fmt: skip
+    got = _open_window_and_collect(t, NOTIFY_DELAY + 3 * REPEAT_DELAY + 4)  # Platz für eine dritte Erinnerung
+    _expect_recipients(t, got, [home["service"]] * 3)  # erste Meldung + 2 Erinnerungen
+    texts = [d.get("message", "") for (n, d) in t.ha.pushes_since(t.t0) if n.startswith("phone %d " % t.idx)]
+    if not any("seit über 50 Minuten" in x for x in texts):
+        t._fail("Letzte Erinnerung nennt nicht die aufgelaufene Dauer (45 + 5 + 5 Minuten): %r" % texts)
+
+
+@case()
+def case_notify_reminders_end_when_closed(t: Ctx) -> None:
+    """Doku (Erinnerungen): sie enden sofort, wenn das Fenster geschlossen wird."""
+    (home,) = _phones(t, "home")
+    t.virtual(t.win, "off")
+    t.set_cover(0)
+    t.install(
+        window_sensor=t.win, notification_device=[home["device_id"]],
+        notification_repeat_interval=5, notification_repeat_max=3,
+    )  # fmt: skip
+    _expect_recipients(t, _open_window_and_collect(t, NOTIFY_DELAY + 2), [home["service"]])
+    mark = t.now_marker()
+    t.virtual(t.win, "off")
+    time.sleep(2 * REPEAT_DELAY + 2)
+    _expect_recipients(t, _notified(t, mark), [])
+
+
+@case()
+def case_notify_reminder_reaches_who_came_home(t: Ctx) -> None:
+    """Doku (Nur anwesend + Erinnerungen): vor jeder Erinnerung wird neu bestimmt, wer zuhause ist."""
+    (phone,) = _phones(t, "not_home")
+    t.virtual(t.win, "off")
+    t.set_cover(0)
+    t.install(
+        window_sensor=t.win, notification_device=[phone["device_id"]], notify_only_when_home=True,
+        notification_repeat_interval=5, notification_repeat_max=2,
+    )  # fmt: skip
+    _expect_recipients(t, _open_window_and_collect(t, NOTIFY_DELAY + 1), [])  # unterwegs: nichts
+    mark = t.now_marker()
+    t.ha.set_phone_location(phone["webhook_id"], "home")
+    t.expect_state(phone["tracker"], "home")
+    time.sleep(REPEAT_DELAY + 3)
+    got = _notified(t, mark)
+    if not got or set(got) != {phone["service"]}:
+        t._fail("Nach dem Heimkommen kam keine Erinnerung an: %s" % got)
+
+
+@case()
+def case_notify_extra_service(t: Ctx) -> None:
+    """Doku (Zusatz-Dienste): ein eingetragener Notify-Dienst bekommt Titel und Text, auch ohne Handy."""
+    t.virtual(t.win, "off")
+    t.set_cover(0)
+    t.install(window_sensor=t.win, notification_extra_targets=["notify.persistent_notification", "kein gültiger"])
+    t.virtual(t.win, "on")
+
+    def arrived() -> bool:
+        return any(t.win in (n.get("message") or "") for n in t.notifications())
+
+    t._wait(arrived, NOTIFY_DELAY + 15, "Meldung über notify.persistent_notification")
+    note = [n for n in t.notifications() if t.win in (n.get("message") or "")][0]
+    if note.get("title") != "Fenster offen":
+        t._fail("Titel der Zusatz-Meldung: %r" % note.get("title"))
 
 
 # ---- Nur Pflichtfelder --------------------------------------------------------------------------------
@@ -1395,6 +1471,17 @@ def notify_delay_variant(text: str) -> str:
     return NOTIFY_DELAY_RE.sub(lambda m: "%sseconds: %d\n" % (m.group(1), NOTIFY_DELAY), text)
 
 
+REPEAT_DELAY = 4  # Sekunden statt "Erinnerung alle X Min. wiederholen" (mindestens 5 Minuten)
+REPEAT_DELAY_RE = re.compile(r"(\n +timeout:\n +)minutes: !input notification_repeat_interval\n")
+
+
+def repeat_delay_variant(text: str) -> str:
+    """Ersetzt den Abstand der Erinnerungen durch REPEAT_DELAY Sekunden (nur die Wartezeit, nicht den Text).
+
+    Fehlt die Option (ältere Blueprint-Fassung), bleibt der Text unverändert."""
+    return REPEAT_DELAY_RE.sub(lambda m: "%sseconds: %d\n" % (m.group(1), REPEAT_DELAY), text)
+
+
 MIDNIGHT_EVENT = "bp_test_midnight"
 MIDNIGHT_RE = re.compile(r'  - trigger: time\n    at: "00:00:00"\n')
 
@@ -1461,6 +1548,7 @@ def main() -> int:
         text = fast_tick_variant(text)
     text = midnight_variant(text)
     text = notify_delay_variant(text)
+    text = repeat_delay_variant(text)
 
     ha = HomeAssistant(text)
     began = time.time()

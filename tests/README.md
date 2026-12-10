@@ -62,7 +62,7 @@ Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen e
 (Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung), Sonnenschutz (Start, Ende, manueller Eingriff,
 Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
 Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
-beim Schließen) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
+beim Schließen, Erinnerungen, Zusatz-Dienste) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
 und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts passieren“) oder Gegenproben.
 
 ## Wie die Zeit behandelt wird
@@ -86,7 +86,8 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
   über die REST-API der App; ihren Standort melden sie per Webhook wie die App, und der Test abonniert ihren
   lokalen Push-Kanal (`mobile_app/push_notification_channel`) und prüft, was dort ankommt. `mobile_app` hängt
   neue Tracker an die Person des registrierenden Benutzers; der Test löst sie wieder und legt die Personen
-  je Fall selbst an.
+  je Fall selbst an. Den Abstand der Erinnerungen (mindestens 5 Minuten) ersetzt der Test ebenso durch
+  4 Sekunden; der Text der Erinnerung rechnet weiter mit den eingestellten Minuten.
 - **Tageswechsel (00:00 Uhr):** Der feste Mitternachts-Trigger (Zurücksetzen des
   Bewegungs-Tagesmerkers) wird in der Blueprint-Kopie durch das Event `bp_test_midnight` ersetzt,
   das der Fall selbst auslöst. Grenze wie beim Tick: der `time`-Trigger selbst ist nicht geprüft.
