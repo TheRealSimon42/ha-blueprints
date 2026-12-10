@@ -60,7 +60,7 @@ Rund 50 Fälle in diesen Gruppen: Nachtmodus (schließen, Zielposition, offenes/
 Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
 (Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung), Sonnenschutz (Start, Ende, manueller Eingriff,
-Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Zeitfenster, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
+Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
 Pausieren, Notfall-Öffnen und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
 und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts passieren“) oder Gegenproben.
 
