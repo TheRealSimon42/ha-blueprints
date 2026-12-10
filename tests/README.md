@@ -60,7 +60,7 @@ Rund 90 Fälle in diesen Gruppen: Nachtmodus (schließen, Zielposition, offenes/
 Helfer, feste Uhrzeit oder Sonnenhöhe mit frühester/spätester Uhrzeit),
 Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
-(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung, „Spätestens öffnen um“, Uhrzeit an freien Tagen), Sonnenschutz (Start, Ende, manueller Eingriff,
+(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung, „Spätestens öffnen um“, Zufallsversatz, Uhrzeit an freien Tagen), Sonnenschutz (Start, Ende, manueller Eingriff,
 Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
 Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
 beim Schließen, Erinnerungen, Zusatz-Dienste) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
