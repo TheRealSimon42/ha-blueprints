@@ -125,7 +125,8 @@ angefasst wird.
    Das Script prüft YAML, !input-Referenzen, Pflichtfelder, Legacy-Syntax und die
    bekannten Template-Fallen. Fehler beheben, bevor irgendetwas deployt wird.
    Danach den **Verhaltenstest** laufen lassen: `python3 tests/cover_behaviour_test.py`
-   (braucht Docker, rund 90 Sekunden, Anleitung in `tests/README.md`). Er spielt die
+   (braucht Docker, rund 90 Sekunden, Anleitung in `tests/README.md`; für parallele Läufe
+   eigenen Namen und Port setzen: `BPTEST_CONTAINER=… BPTEST_PORT=…`). Er spielt die
    Rollladensteuerung in einem echten Home Assistant durch. Zu jedem Bugfix gehört ein
    Fall, der auf dem alten Stand rot ist (`--blueprint <alte datei>`). Neue Auf-/Zu-Befehle
    in Komfort-Zweigen brauchen die Endlagen-Prüfung, sonst läuft der Motor leer an (#107).
