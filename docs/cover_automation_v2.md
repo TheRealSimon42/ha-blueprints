@@ -226,6 +226,15 @@ Wer die Beschattung dauerhaft nicht will, deaktiviert den Schalter "Sonnenschutz
 aktivieren" in der Instanz — der Status-Helfer ist **kein** Ausschalter, er ist das
 interne Gedächtnis der Automation und stellt sich bei Handbetätigung einfach zurück.
 
+### Warum die Status-Helfer nötig sind
+
+Blueprints haben keinen eigenen Speicher, und bei Funk-Rollläden lässt sich aus den
+Zustandsdaten nicht ablesen, ob die letzte Bewegung von der Automation oder vom
+Wandtaster kam (die Positions-Rückmeldung kommt immer vom Gerät selbst). Ein
+`input_boolean` pro Fenster ist der einzige Weg, "die Beschattung läuft gerade"
+neustartfest zu speichern — und genau darauf bauen das automatische Wiederöffnen,
+die Einmal-Logik des Sonnenheizens und die Eingriffs-Erkennung auf.
+
 ### Benachrichtigungen, Erinnerungen und Zusatz-Dienste
 
 Die erste Meldung kommt, wenn das Fenster länger als die eingestellte Zeit offen
@@ -275,15 +284,6 @@ Fenstersensor), meldet jede Instanz für sich. Auf dem Handy ersetzt die zweite
 Meldung dank gleichem Tag die erste, Zusatz-Dienste bekämen die Nachricht aber
 mehrfach — trage sie dann nur in einer der Instanzen ein.
 
-### Warum die Status-Helfer nötig sind
-
-Blueprints haben keinen eigenen Speicher, und bei Funk-Rollläden lässt sich aus den
-Zustandsdaten nicht ablesen, ob die letzte Bewegung von der Automation oder vom
-Wandtaster kam (die Positions-Rückmeldung kommt immer vom Gerät selbst). Ein
-`input_boolean` pro Fenster ist der einzige Weg, "die Beschattung läuft gerade"
-neustartfest zu speichern — und genau darauf bauen das automatische Wiederöffnen,
-die Einmal-Logik des Sonnenheizens und die Eingriffs-Erkennung auf.
-
 ### Benachrichtigungen nur an Anwesende
 
 Standardmäßig geht die Fenster-offen-Meldung an alle ausgewählten Geräte. Mit dem
@@ -323,6 +323,11 @@ prüfen keine Anwesenheit.
   öffnet an diesem Tag nicht; den Helfer dann von Hand ausschalten.
 - **Frostschutz** begrenzt die automatischen Fahrten, nicht das Zurückfahren auf eine
   gemerkte Ausgangsposition nach dem Lüften (die war ja bereits erreicht).
+- **"Nur anwesend" holt nichts nach:** Kommt jemand erst nach Ablauf des Timeouts nach
+  Hause, während das Fenster noch offen ist, gibt es keine nachträgliche Meldung — der
+  Trigger feuert nur einmal. Mit Erinnerungen bekommt er die nächste Erinnerung: Wer
+  zuhause ist, wird vor jeder Erinnerung neu bestimmt. Die Zusatz-Dienste prüfen keine
+  Anwesenheit, sie bekommen jede Meldung.
 - **Zusatz-Dienste werden nicht abgeräumt:** Beim Schließen des Fensters verschwindet
   nur die Meldung auf den Companion-App-Geräten. Was an Zusatz-Dienste ging
   (Telegram-Nachricht, dauerhafte Benachrichtigung …), bleibt stehen, und jede
@@ -330,11 +335,6 @@ prüfen keine Anwesenheit.
 - **Erinnerungen überleben keinen Neustart:** Ein Neustart von Home Assistant (ebenso
   das Speichern dieser Automation) beendet laufende Erinnerungen; sie werden danach
   nicht fortgesetzt.
-- **"Nur anwesend" holt nichts nach:** Kommt jemand erst nach Ablauf des Timeouts nach
-  Hause, während das Fenster noch offen ist, gibt es keine nachträgliche Meldung — der
-  Trigger feuert nur einmal. Mit Erinnerungen bekommt er die nächste Erinnerung: Wer
-  zuhause ist, wird vor jeder Erinnerung neu bestimmt. Die Zusatz-Dienste prüfen keine
-  Anwesenheit, sie bekommen jede Meldung.
 
 ## FAQ
 
