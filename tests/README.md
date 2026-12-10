@@ -74,6 +74,9 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
 - **Uhrzeit-Fälle (Morgens öffnen):** echte Uhr. Der `input_datetime`-Helfer wird auf „jetzt + 5–12
   Sekunden“ gesetzt (HA-Ortszeit, abgefragt per Template) und der echte `time`-Trigger feuert.
   Grenze: Kurz vor Mitternacht warten die Fälle bis nach der Tagesgrenze.
+  Die Fälle zum Zufallsversatz legen die Automation an, bevor sie die Uhrzeit setzen (das Anlegen
+  wartet unter Last auf die anderen Fälle), und prüfen an der HA-Uhr, dass eine Änderung während der
+  gewürfelten Wartezeit mindestens 3 Sekunden vor deren Ende ankam; sonst würfeln sie neu.
 - **Fenster-Verzögerungen (2 s), Rückfahr-Zeitfenster (1 Minute):** echte Wartezeiten. Die
   beiden Fälle zum Zeitfenster (`window_open_beyond_timeout_no_restore`, `force_close_after_timeout`)
   brauchen deshalb je gut eine Minute und bestimmen die Gesamtlaufzeit.
