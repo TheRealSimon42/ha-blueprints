@@ -196,6 +196,9 @@ blueprint:
             Zug, dann ist ja schon jemand im Raum. 0 = in einem Zug öffnen
             (bisheriges Verhalten).
           default: 0
+          visible:
+            field: morning_enabled
+            value: true
           selector:
             number:
               min: 0
@@ -1830,13 +1833,14 @@ actions:
                                 {% set wind = 0 %}
                               {% endif %}
                               {{ storm_enabled and wind >= wind_speed_threshold }}
-                            # Pause inzwischen aktiv
+                            # Pause inzwischen aktiv (dieselbe Regel wie pause_active oben:
+                            # ein gelöschter Helfer pausiert nie)
                             - >-
                               {% set helpers = [pause_boolean] if pause_boolean is string else pause_boolean %}
                               {% set pausing = 'on' if pause_mode == 'on_pauses' else 'off' %}
                               {% set found = expand(helpers) | list %}
                               {{ helpers | length > 0
-                                 and found | length > 0
+                                 and found | length == helpers | length
                                  and found | rejectattr('state', 'eq', pausing) | list | length == 0 }}
                             # Nachtmodus seit Weckbeginn (wieder) eingeschaltet — war er
                             # beim Start noch an, stört das nicht (wie beim Öffnen in einem Zug)
