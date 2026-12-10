@@ -1186,6 +1186,52 @@ def case_shading_override_duration_respects_min_interval(t: Ctx) -> None:
     t.expect_state(t.shade, "on")
 
 
+# ---- Maximale Sonnenhöhe (Vordach/Balkon) ------------------------------------------------------------------
+# Die Sonne steht in allen Tick-Phasen auf 50 Grad; die Grenze liegt je Fall darüber oder darunter.
+@case(ticks=True)
+def case_shading_max_elevation_blocks_start(t: Ctx) -> None:
+    """Doku (maximale Sonnenhöhe): steht die Sonne über der Grenze (50 > 45 Grad), startet keine Beschattung."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, shading_max_elevation=45))
+    t.tick()
+    t.expect_stays(100, 5)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_max_elevation_ends_shading(t: Ctx) -> None:
+    """Doku (maximale Sonnenhöhe): unter der Grenze wird beschattet; liegt die Sonne darüber, endet die Beschattung regulär."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, shading_end_position=60, shading_max_elevation=60))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1, timeout=30)
+    t.expect_state(t.shade, "on")
+    # Grenze unter die Sonnenhöhe gesetzt (statt die Sonne steigen zu lassen: sun.sun gilt für alle Fälle)
+    t.install(**_shading_inputs(t, shading_end_position=60, shading_max_elevation=45))
+    t.tick()
+    t.expect_position(60, timeout=30)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_solar_heating_max_elevation_blocks(t: Ctx) -> None:
+    """Doku (maximale Sonnenhöhe): die Grenze gilt auch für Sonnenheizen - über ihr wird nicht geöffnet."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "5")
+    t.set_cover(0)
+    t.install(
+        window_sensor=t.win, solar_heating_enabled=True, solar_heating_status_helper=t.heat,
+        shading_temp_sensor=t.temp, morning_enabled=False, shading_max_elevation=45,
+    )  # fmt: skip
+    t.tick()
+    t.expect_stays(0, 6)
+    t.expect_state(t.heat, "off")
+
+
 # ---- Mindestabstand zwischen Nachführ-Fahrten ------------------------------------------------------------
 # Der Abstand zählt ab last_updated des Rollladens. Ein Fall läuft nur Sekunden, darum prüfen die Fälle das
 # Zurückhalten direkt nach einer Bewegung; das Nachholen nach Ablauf (frühestens 4 Minuten) prüfen sie nicht.
