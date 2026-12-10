@@ -61,7 +61,7 @@ Helfer, feste Uhrzeit oder Sonnenhöhe mit frühester/spätester Uhrzeit),
 Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
 (Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung, „Spätestens öffnen um“, Zufallsversatz, Uhrzeit an freien Tagen), Sonnenschutz (Start, Ende, manueller Eingriff,
-Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
+Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung, Dauer für manuelle Eingriffe), Sonnenheizen,
 Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
 beim Schließen, Erinnerungen, Zusatz-Dienste) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
 und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts passieren“) oder Gegenproben.
@@ -92,6 +92,9 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
   neue Tracker an die Person des registrierenden Benutzers; der Test löst sie wieder und legt die Personen
   je Fall selbst an. Den Abstand der Erinnerungen (mindestens 5 Minuten) ersetzt der Test ebenso durch
   4 Sekunden; der Text der Erinnerung rechnet weiter mit den eingestellten Minuten.
+- **Dauer für manuelle Eingriffe:** Die Blueprint-Kopie rechnet die eingestellte Dauer in Sekunden statt
+  Minuten (5 Minuten = 5 Sekunden), damit der Fall das Ablaufen abwarten kann. Gemessen wird weiter ab
+  `last_updated` des Rollladens.
 - **Tageswechsel (00:00 Uhr):** Der feste Mitternachts-Trigger (Zurücksetzen des
   Bewegungs-Tagesmerkers) wird in der Blueprint-Kopie durch das Event `bp_test_midnight` ersetzt,
   das der Fall selbst auslöst. Grenze wie beim Tick: der `time`-Trigger selbst ist nicht geprüft.

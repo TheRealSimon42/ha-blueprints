@@ -1136,6 +1136,56 @@ def case_shading_time_window_ends_shading(t: Ctx) -> None:
     t.expect_state(t.shade, "off")
 
 
+# ---- Dauer für manuelle Eingriffe --------------------------------------------------------------------------
+# Die Wartezeit zählt ab last_updated des Rollladens. Damit ein Fall nicht Minuten wartet, rechnet die
+# Blueprint-Kopie die Dauer in Sekunden statt Minuten (override_duration_variant): 5 "Minuten" = 5 Sekunden.
+@case(ticks=True)
+def case_shading_override_duration_returns(t: Ctx) -> None:
+    """Doku (Dauer für manuelle Eingriffe): steht der Rollladen nach einem Eingriff lange genug still, fährt die Beschattung wieder auf ihre Sollposition."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, shading_override_duration=5))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1, timeout=30)
+    t.set_cover(90)  # von Hand fast ganz auf: Abweichung über der Toleranz
+    time.sleep(OVERRIDE_DURATION_FACTOR * 5 + 2)  # Dauer abgelaufen
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[1]), tol=1, timeout=30)
+    t.expect_state(t.shade, "on")
+
+
+@case(ticks=True)
+def case_shading_override_duration_waits(t: Ctx) -> None:
+    """Doku (Dauer für manuelle Eingriffe): innerhalb der Dauer bleibt der Eingriff respektiert (wie ohne Dauer)."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, shading_override_duration=120))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1, timeout=30)
+    t.set_cover(90)
+    t.tick()  # die Tick-Gruppe wartet höchstens Sekunden, die Dauer beträgt im Test 120 Sekunden
+    t.expect_stays(90, 6)
+    t.expect_state(t.shade, "on")
+
+
+@case(ticks=True)
+def case_shading_override_duration_respects_min_interval(t: Ctx) -> None:
+    """Doku (Dauer für manuelle Eingriffe): ein eingestellter Mindestabstand gilt zusätzlich - vor seinem Ablauf keine Rückfahrt."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, shading_override_duration=5, min_move_interval=15))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1, timeout=30)
+    t.set_cover(90)
+    time.sleep(OVERRIDE_DURATION_FACTOR * 5 + 2)  # Dauer abgelaufen, Mindestabstand (15 Minuten) nicht
+    t.tick()
+    t.expect_stays(90, 6)
+    t.expect_state(t.shade, "on")
+
+
 # ---- Mindestabstand zwischen Nachführ-Fahrten ------------------------------------------------------------
 # Der Abstand zählt ab last_updated des Rollladens. Ein Fall läuft nur Sekunden, darum prüfen die Fälle das
 # Zurückhalten direkt nach einer Bewegung; das Nachholen nach Ablauf (frühestens 4 Minuten) prüfen sie nicht.
@@ -1939,6 +1989,19 @@ def repeat_delay_variant(text: str) -> str:
     return REPEAT_DELAY_RE.sub(lambda m: "%sseconds: %d\n" % (m.group(1), REPEAT_DELAY), text)
 
 
+OVERRIDE_DURATION_FACTOR = 1  # Sekunden je eingestellter "Minute" der Dauer für manuelle Eingriffe
+OVERRIDE_DURATION_RE = re.compile(r"shading_override_duration \| int\(0\) \* 60\b")
+
+
+def override_duration_variant(text: str) -> str:
+    """Rechnet die "Dauer für manuelle Eingriffe" in Sekunden statt Minuten (die Uhr lässt sich nicht vorstellen).
+
+    Fehlt die Option (ältere Blueprint-Fassung), bleibt der Text unverändert."""
+    if len(OVERRIDE_DURATION_RE.findall(text)) > 1:
+        raise SystemExit("Die Dauer für manuelle Eingriffe kommt mehrfach vor - Ersatz nicht eindeutig.")
+    return OVERRIDE_DURATION_RE.sub("shading_override_duration | int(0) * %d" % OVERRIDE_DURATION_FACTOR, text)
+
+
 WEEKDAY_SENSOR = "sensor.bptest_weekday"
 WEEKDAY_RE = re.compile(r"now\(\)\.weekday\(\)")
 
@@ -2021,6 +2084,7 @@ def main() -> int:
     text = weekday_variant(text)
     text = notify_delay_variant(text)
     text = repeat_delay_variant(text)
+    text = override_duration_variant(text)
 
     ha = HomeAssistant(text)
     began = time.time()
