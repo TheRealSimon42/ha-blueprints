@@ -80,6 +80,9 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
   Test mit einer Meldung ab, statt still etwas anderes zu testen. Mit `--real-ticks` bleibt der
   echte Trigger, und der Test wartet auf die echten Minuten :00/:05/:10 …, das dauert wegen drei
   aufeinanderfolgender Ticks 10 bis 15 Minuten (gemessen: 14 Minuten).
+- **Tageswechsel (00:00 Uhr):** Der feste Mitternachts-Trigger (Zurücksetzen des
+  Bewegungs-Tagesmerkers) wird in der Blueprint-Kopie durch das Event `bp_test_midnight` ersetzt,
+  das der Fall selbst auslöst. Grenze wie beim Tick: der `time`-Trigger selbst ist nicht geprüft.
 - Eine kontrollierte Uhr (z. B. libfaketime im Container) wurde nicht ausprobiert: Sie müsste in das
   Image nachinstalliert werden, und ein Zeitsprung auf der Monotonic-Uhr des asyncio-Loops gilt als
   heikel. Der Test kommt ohne aus.

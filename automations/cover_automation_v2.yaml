@@ -144,6 +144,25 @@ blueprint:
                     - motion
                     - occupancy
                     - presence
+        # Optionaler Helfer, um den Tages-Status "heute bereits durch Bewegung geöffnet"
+        # neustartsicher zu speichern.
+        morning_motion_status_helper:
+          name: Status-Helfer für Bewegungs-Öffnen (optional)
+          description: >
+            Nur zusammen mit "Morgens nur bei Bewegung öffnen": Ein eigener
+            input_boolean-Helfer NUR für dieses Fenster, der sich merkt, dass der
+            Rollladen heute schon einmal durch Bewegung geöffnet wurde. Danach
+            öffnet eine weitere Bewegung am selben Tag nicht mehr, z.B. wenn der
+            Rollladen tagsüber zum Filmeschauen von Hand wieder geschlossen wurde.
+            Die Automation setzt den Helfer um 00:00 Uhr zurück. Ohne Helfer öffnet
+            der Rollladen nach dem Schließen von Hand bei der nächsten Bewegung erneut.
+          default: []
+          visible:
+            field: morning_enabled
+            value: true
+          selector:
+            entity:
+              domain: input_boolean
         morning_position:
           name: Zielposition für morgens
           description: >
@@ -1181,6 +1200,11 @@ variables:
   morning_use_sun: !input morning_use_sun
   morning_sun_offset: !input morning_sun_offset
   morning_motion_sensor: !input morning_motion_sensor
+  morning_motion_status_helper: !input morning_motion_status_helper
+  morning_motion_done: >-
+    {{ morning_motion_status_helper is string
+       and morning_motion_status_helper | length > 0
+       and is_state(morning_motion_status_helper, 'on') }}
   morning_position: !input morning_position
   night_mode_boolean: !input night_mode_boolean
   night_position: !input night_position
@@ -1294,6 +1318,10 @@ triggers:
     entity_id: !input morning_motion_sensor
     to: "on"
     id: morning_motion
+    enabled: !input morning_enabled
+  - trigger: time
+    at: "00:00:00"
+    id: morning_motion_reset
     enabled: !input morning_enabled
   - trigger: state
     entity_id: !input window_sensor
@@ -1414,10 +1442,11 @@ actions:
   # Notfall: Solange ein Notfall-Sensor 'on' meldet, bewegt die Automatik nichts
   # und schaltet keine Lichter. Durch dürfen nur die Notfall-Trigger selbst und
   # die Fenster-Benachrichtigungen samt Abräumen (bewegen nichts; das
-  # Nacht-Nachholen im Abräum-Zweig prüft den Notfall selbst)
+  # Nacht-Nachholen im Abräum-Zweig prüft den Notfall selbst) sowie das
+  # Zurücksetzen des Bewegungs-Tagesmerkers um 00:00 Uhr (bewegt nichts)
   - condition: >-
       {{ trigger.id | default('') in ['emergency_open', 'emergency_ended', 'window_open_long',
-                                      'window_tilted_long', 'window_closed']
+                                      'window_tilted_long', 'window_closed', 'morning_motion_reset']
          or not emergency_active }}
   # Keine Leerfahrten: Manche Aktoren (z.B. Shelly 2PM) schalten den Motor auch
   # dann ein, wenn der Rollladen schon in der Endlage steht. Die Auf-/Zu-Befehle
@@ -1425,13 +1454,14 @@ actions:
   # wird trotzdem, wenn der Rollladen gerade läuft (die Position hinkt dann nach)
   # oder seine Stellung nur annimmt (assumed_state) bzw. gar nicht meldet.
   # Notfall, Sturmschutz und der Notification-Knopf fahren immer
-  # Pausier-Helfer: hält die AUTOMATIK an, mit vier Ausnahmen — Notfall-Öffnen
+  # Pausier-Helfer: hält die AUTOMATIK an, mit fünf Ausnahmen — Notfall-Öffnen
   # (Sicherheit geht vor), Sturmschutz (Hardware-Schutz geht vor),
-  # Benachrichtigungs-Aufräumen (bewegt nichts) und der Notification-Knopf
-  # (ein bewusster Nutzer-Befehl, wie der Wandtaster). Das Notfall-ENDE bleibt
+  # Benachrichtigungs-Aufräumen (bewegt nichts), der Notification-Knopf
+  # (ein bewusster Nutzer-Befehl, wie der Wandtaster) und das Zurücksetzen des
+  # Bewegungs-Tagesmerkers um 00:00 Uhr (bewegt nichts). Das Notfall-ENDE bleibt
   # pausiert: den Nachtmodus holt dann das Pause-Ende nach
   - condition: >-
-      {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed', 'close_shutter_action']
+      {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed', 'close_shutter_action', 'morning_motion_reset']
          or not pause_active }}
   - choose:
       # --- NOTFALL-ÖFFNEN (Rauchmelder) ---
@@ -1596,7 +1626,9 @@ actions:
           # ein tagsüber bewusst geschlossener Rollladen bleibt sonst nicht zu.
           - >-
             {% if trigger.id == 'morning_motion' %}
+              {# Einmaliges Bewegungs-Öffnen durch Sperre über Tages-Merker #}
               {{ morning_motion_sensor is string
+                 and not morning_motion_done
                  and is_state('sun.sun', 'above_horizon')
                  and (not (morning_time_entity is string
                            and has_value(morning_time_entity)
@@ -1668,6 +1700,27 @@ actions:
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ shading_status_helper }}"
+          # morning_motion_status_helper setzen, sobald durch Bewegung geöffnet wurde (nur bei gesetztem Helfer).
+          - if:
+              - "{{ trigger.id == 'morning_motion' }}"
+              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 }}"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: "{{ morning_motion_status_helper }}"
+
+      # --- MORGENS-BEWEGUNG: STATUS-HELFER ZURÜCKSETZEN (00:00 UHR) ---
+      - conditions:
+          - condition: trigger
+            id: morning_motion_reset
+        sequence:
+          # Optionalen input_boolean-Helfer zurücksetzen, falls gesetzt und aktiv
+          - if:
+              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 and is_state(morning_motion_status_helper, 'on') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: "{{ morning_motion_status_helper }}"
 
       # --- NACHTMODUS ---
       - conditions:
