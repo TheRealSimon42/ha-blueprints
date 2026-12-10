@@ -101,6 +101,13 @@ Diese Fehler sind alle real passiert — beim Schreiben und Reviewen gezielt dan
   jede Instanz bei jedem Event einen Lauf.
 - Notification-Texte: Jinja-Blöcke mit `{%- -%}` trimmen, `friendly_name` kann `None`
   sein (`or entity_id` als Fallback), `device_attr(id, "name")` kann `None` liefern.
+- `visible:` an einer Eingabe ist mehr als Optik: Ist die Bedingung falsch, nimmt HA den
+  `default:` der Eingabe, auch wenn in der Automation ein Wert gespeichert ist. Eine Eingabe,
+  die mehrere Funktionen speist (z. B. Beschattung und Sonnenheizen), deshalb ohne `visible:`
+  lassen; und Tests müssen den Schalter setzen, an dem `visible:` hängt.
+- In Templates, die ein Boolean liefern sollen, kein nacktes `false` als Text am Ende eines
+  `{% if %}`-Zweigs ausgeben: Der String "false" ist wahr. `{{ false }}` bzw. echte
+  Ausdrücke verwenden.
 - Metadata: `source_url` (Update-Anker!), `author`, `homeassistant.min_version` passend
   zu den genutzten Features (Input-Sections ≥ 2024.6, `triggers:`/`actions:`-Syntax
   ≥ 2024.10). Moderne Syntax verwenden: `triggers:`/`conditions:`/`actions:`,
