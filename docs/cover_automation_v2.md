@@ -87,10 +87,12 @@ Fenster, bis der Helfer gesetzt oder das Feature deaktiviert ist.
 **Prioritäten:** Ganz oben steht das **Notfall-Öffnen**: Meldet ein Rauchmelder
 Alarm, fährt der Rollladen ganz auf — ohne Rücksicht auf Pause, Fensterzustand,
 Sturm (auch Panzer-Modus) und Frost — und bleibt oben, bis alle Melder wieder aus
-sind. Danach gilt: Der **Sturmschutz gewinnt immer** — bei Starkwind bewegen weder
-Morgens-Öffnen noch Beschattung, Sonnenheizen oder das Zurückfahren den Rollladen,
-und auch der Pausier-Helfer hält ihn nicht auf (Schutz der Hardware geht vor).
-Danach kommt die Pause (solange ihr Helfer an ist, passiert sonst gar nichts),
+sind. Danach kommt der **Sturmschutz**: Bei Starkwind bewegen weder Morgens-Öffnen
+noch der Start einer Beschattung, Sonnenheizen oder das Zurückfahren nach dem Lüften
+den Rollladen, und auch der Pausier-Helfer hält ihn nicht auf (Schutz der Hardware
+geht vor). Einige Schließ- und End-Fahrten prüfen den Wind allerdings nicht und fahren
+auch bei Sturm, vor allem der Beginn des Nachtmodus (Details unter
+[Bekannte Grenzen](#bekannte-grenzen)). Danach kommt die Pause (solange ihr Helfer an ist, passiert sonst gar nichts),
 dann der Nachtmodus (nachts wird nicht beschattet, nicht geheizt und beim
 Fensteröffnen nur bis zur Lüftungsposition geöffnet), dann der Frostschutz als
 Begrenzer aller Öffnungs-Fahrten, dann erst die Komfort-Features.
@@ -612,9 +614,34 @@ prüfen keine Anwesenheit.
   Nacht-_Zustand_ stimmt trotzdem (keine Beschattung, Lüftungsposition), nur die
   Schließfahrt fehlt. "Nachtmodus spätestens um" nicht in die Morgendämmerung legen,
   sonst schließt der Rollladen ein zweites Mal.
-- **Nachtmodus per Uhrzeit oder Sonnenhöhe und Sturm:** Wie beim Helfer prüft die
-  abendliche Schließfahrt den Sturmschutz nicht; das Nachholen nach Pause oder Notfall
-  dagegen schon.
+- **Sturm hat nicht überall Vorrang.** Diese Fahrten prüfen den Wind nicht und finden
+  auch bei Starkwind statt, mit oder ohne Panzer-Modus:
+  - Der Nachtmodus beginnt (Helfer, Uhrzeit oder Sonnenhöhe): Der Rollladen fährt auf
+    die Nacht-Zielposition bzw. bei offenem oder gekipptem Fenster auf die
+    Lüftungsposition. Das Nachholen des Nachtmodus nach Pause- oder Notfall-Ende wartet
+    dagegen, bis der Wind unter dem Grenzwert liegt.
+  - Eine laufende Beschattung endet: Der Rollladen fährt auf die "Position nach der
+    Beschattung". Die Sturm-Fahrt beendet eine Beschattung selbst; das betrifft vor
+    allem eine Beschattung, bei der der Sturmschutz wegen offenem Fenster nicht
+    gefahren ist.
+  - "Schließen erzwingen" nach Ablauf des "Zeitfensters für automatisches
+    Zurückfahren".
+  - Das Fenster wird nachts geschlossen, solange dieses Zeitfenster noch läuft:
+    Der Rollladen fährt auf die Nacht-Zielposition. Nach Ablauf des Zeitfensters
+    schließt das Fenster-Schließen nachts bei Sturm nur noch im Panzer-Modus.
+- **Aussperr-Gefahr an Terrassen- und Balkontüren:** Die Automation kennt nur den
+  Türkontakt, nicht, ob jemand draußen ist.
+  - Beginnt der Nachtmodus bei offener Tür, fährt der Rollladen auf die "Nachtposition
+    bei offenem Fenster" (Standard 15 %), bei gekippter Tür auf die Kipp-Position
+    (Standard 20 %). Das ist kein Durchgang mehr. Abhilfe: Für Türen die "Nachtposition
+    bei offenem Fenster" auf 100 % stellen; sie gilt auch, wenn die Tür nachts geöffnet
+    wird.
+  - Wird die Tür nachts von außen zugezogen, schließt der Rollladen gut 2 Sekunden
+    später, genauso wie bei jedem anderen Schließen des Fensters bei Nacht. Abhilfe:
+    einen Pausier-Helfer einschalten, solange jemand draußen ist. Die Pause hält den
+    Sturmschutz aber nicht auf: Der Panzer-Modus schließt bei Sturm auch eine von außen
+    zugezogene Tür. An Türen deshalb Panzer-Modus, "Schließen erzwingen" und
+    "Aktion bei Sturm erzwingen" aus lassen.
 
 ## FAQ
 
