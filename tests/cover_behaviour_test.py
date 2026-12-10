@@ -515,6 +515,31 @@ def case_window_capitalized_states(t: Ctx) -> None:
     t.expect_position(0)
 
 
+# ---- Sanftes Wecken ------------------------------------------------------------------------------------
+# Kürzeste Dauer 1 Minute: von 0 auf 100 % sind das zwei Schritte (50 % zur Weckzeit, 100 % nach 60 s).
+@case(slow=True)
+def case_morning_soft_wakeup_in_steps(t: Ctx) -> None:
+    """Doku (Sanftes Wecken): erster Schritt zur Weckzeit, die Zielposition erst nach Ablauf der Dauer."""
+    t.avoid_midnight()
+    t.set_cover(0)
+    t.set_morning(8)
+    t.install(morning_time=t.morning, morning_soft_duration=1)
+    t.expect_position(50, timeout=30, hold=20)  # nicht in einem Zug auf 100
+    t.expect_position(100, timeout=60)
+
+
+@case(slow=True)
+def case_morning_soft_wakeup_stops_on_manual_move(t: Ctx) -> None:
+    """Doku (Sanftes Wecken): wird der Rollladen zwischen zwei Schritten bewegt, wird der Rest nicht mehr gefahren."""
+    t.avoid_midnight()
+    t.set_cover(0)
+    t.set_morning(8)
+    t.install(morning_time=t.morning, morning_soft_duration=1)
+    t.expect_position(50, timeout=30, hold=2)
+    t.set_cover(20)  # Wandtaster: wieder ein Stück herunter
+    t.expect_stays(20, 70)  # der zweite Schritt (100 %) käme nach 60 s
+
+
 @case(slow=True)
 def case_window_open_beyond_timeout_no_restore(t: Ctx) -> None:
     """Doku: nur innerhalb des Zeitfensters (hier 1 Min.) fährt der Rollladen zurück; danach bleibt er offen."""
