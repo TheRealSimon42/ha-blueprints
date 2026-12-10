@@ -61,7 +61,8 @@ Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen e
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
 (Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung), Sonnenschutz (Start, Ende, manueller Eingriff,
 Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
-Pausieren, Notfall-Öffnen und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
+Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
+beim Schließen) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
 und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts passieren“) oder Gegenproben.
 
 ## Wie die Zeit behandelt wird
@@ -80,6 +81,12 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
   Test mit einer Meldung ab, statt still etwas anderes zu testen. Mit `--real-ticks` bleibt der
   echte Trigger, und der Test wartet auf die echten Minuten :00/:05/:10 …, das dauert wegen drei
   aufeinanderfolgender Ticks 10 bis 15 Minuten (gemessen: 14 Minuten).
+- **Benachrichtigung nach X Minuten:** Die Wartezeit der Fenster-offen-Meldung (mindestens 5 Minuten) ersetzt
+  der Test in der Blueprint-Kopie durch 3 Sekunden. Die Test-Handys sind echte `mobile_app`-Registrierungen
+  über die REST-API der App; ihren Standort melden sie per Webhook wie die App, und der Test abonniert ihren
+  lokalen Push-Kanal (`mobile_app/push_notification_channel`) und prüft, was dort ankommt. `mobile_app` hängt
+  neue Tracker an die Person des registrierenden Benutzers; der Test löst sie wieder und legt die Personen
+  je Fall selbst an.
 - **Tageswechsel (00:00 Uhr):** Der feste Mitternachts-Trigger (Zurücksetzen des
   Bewegungs-Tagesmerkers) wird in der Blueprint-Kopie durch das Event `bp_test_midnight` ersetzt,
   das der Fall selbst auslöst. Grenze wie beim Tick: der `time`-Trigger selbst ist nicht geprüft.
@@ -108,8 +115,9 @@ Eintrag entfernt wird. Aktuell ist die Liste leer.
 
 ## Nicht abgedeckt
 
-- Benachrichtigungen an Handys (`mobile_app`-Geräte, Tags, `clear_notification`) und der Moskito-Modus
-  (Lichter eines Bereichs).
+- Zustellung über die Push-Server von Apple/Google und der „Rollladen schließen“-Knopf direkt aus der
+  Meldung (nur das Ereignis `mobile_app_notification_action` ist geprüft), der Moskito-Modus (Lichter eines
+  Bereichs).
 - Öffnen zum Sonnenaufgang (`sun`-Trigger, Offset) — der Sonnenaufgang lässt sich ohne Uhrsteuerung
   nicht herbeiführen.
 - Echte Rollladen-Hardware: Der Test-Rollladen fährt sofort (Template-Cover über `input_number`),

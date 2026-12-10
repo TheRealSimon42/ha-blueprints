@@ -1137,6 +1137,92 @@ def case_no_close_command_when_closed(t: Ctx) -> None:
     _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
 
 
+# ---- Benachrichtigungen ---------------------------------------------------------------------------
+# Die Wartezeit "Benachrichtigung nach X Min." ersetzt der Test durch NOTIFY_DELAY Sekunden
+# (notify_delay_variant). Die Test-Handys sind echte mobile_app-Registrierungen; der Test
+# abonniert ihren lokalen Push-Kanal wie die App und prüft, was dort ankommt.
+def _phones(t: Ctx, *places: str) -> List[dict]:
+    """Legt je Eintrag ein Companion-App-Gerät an und meldet seinen Standort ("home"/"not_home")."""
+    out = []
+    for n, place in enumerate(places):
+        name = "phone %d %s" % (t.idx, chr(ord("a") + n))
+        device_id, webhook_id, tracker = t.ha.register_phone(name)
+        t.ha.set_phone_location(webhook_id, place)
+        t.expect_state(tracker, place)
+        out.append({"device_id": device_id, "tracker": tracker, "service": "mobile_app_" + name.replace(" ", "_")})
+    return out
+
+
+def _notified(t: Ctx, since: float, message: Optional[str] = None) -> List[str]:
+    """Geräte dieses Falls, bei denen seit `since` eine Meldung ankam (andere Fälle laufen parallel)."""
+    own = "phone %d " % t.idx
+    pushes = [(n, d) for (n, d) in t.ha.pushes_since(since) if n.startswith(own)]
+    return sorted(
+        "mobile_app_" + n.replace(" ", "_")
+        for (n, d) in pushes
+        if (d.get("message") == message if message else d.get("message") != "clear_notification")
+    )
+
+
+def _open_window_and_collect(t: Ctx, wait: float) -> List[str]:
+    mark = t.now_marker()
+    t.virtual(t.win, "on")
+    time.sleep(wait)
+    return _notified(t, mark)
+
+
+def _expect_recipients(t: Ctx, got: List[str], expected: List[str]) -> None:
+    if got != sorted(expected):
+        t._fail("Benachrichtigt wurden %s, erwartet %s" % (got, sorted(expected)))
+
+
+@case()
+def case_notify_all_devices_by_default(t: Ctx) -> None:
+    """Doku (Benachrichtigungen): ohne "Nur anwesend" geht die Fenster-offen-Meldung an alle Geräte, auch an Abwesende."""
+    home, away = _phones(t, "home", "not_home")
+    t.virtual(t.win, "off")
+    t.set_cover(0)
+    t.install(window_sensor=t.win, notification_device=[home["device_id"], away["device_id"]])
+    _expect_recipients(t, _open_window_and_collect(t, NOTIFY_DELAY + 6), [home["service"], away["service"]])
+
+
+@case()
+def case_notify_only_when_home(t: Ctx) -> None:
+    """Doku (Nur anwesend): nur Geräte, deren Person bzw. Tracker 'home' ist; die Person zählt vor dem Tracker."""
+    home, away, via_person = _phones(t, "home", "not_home", "not_home")
+    # Person mit dem (abwesenden) Handy-Tracker und einem Router-Tracker, der 'home' meldet:
+    # die Person ist zuhause, obwohl der Handy-Tracker 'not_home' zeigt.
+    router = "device_tracker.router_%d" % t.idx
+    t.virtual(router, "home", {"source_type": "router"})
+    person = t.ha.create_person("Person %d" % t.idx, [via_person["tracker"], router])
+    t.expect_state(person, "home")
+    t.virtual(t.win, "off")
+    t.set_cover(0)
+    devices = [home["device_id"], away["device_id"], via_person["device_id"]]
+    t.install(window_sensor=t.win, notification_device=devices, notify_only_when_home=True)
+    _expect_recipients(t, _open_window_and_collect(t, NOTIFY_DELAY + 6), [home["service"], via_person["service"]])
+    # Abräumen beim Schließen geht weiterhin an alle Geräte
+    mark = t.now_marker()
+    t.virtual(t.win, "off")
+    time.sleep(5)
+    _expect_recipients(
+        t, _notified(t, mark, "clear_notification"), [home["service"], away["service"], via_person["service"]]
+    )
+
+
+@case()
+def case_notify_only_when_home_nobody_home(t: Ctx) -> None:
+    """Doku (Nur anwesend): ist niemand zuhause, wird nichts gesendet, und der Lauf endet ohne Fehler."""
+    (away,) = _phones(t, "not_home")
+    t.virtual(t.win, "off")
+    t.set_cover(0)
+    t.install(window_sensor=t.win, notification_device=[away["device_id"]], notify_only_when_home=True)
+    _expect_recipients(t, _open_window_and_collect(t, NOTIFY_DELAY + 6), [])
+    runs = t.ha.trace_report(t.auto_id)
+    if "FEHLER" in runs:
+        t._fail("Trace enthält Fehler:\n" + runs)
+
+
 # ---- Nur Pflichtfelder --------------------------------------------------------------------------------
 @case(serial=True)
 def case_minimal_inputs_no_errors(t: Ctx) -> None:
@@ -1201,6 +1287,17 @@ def fast_tick_variant(text: str) -> str:
         % (m.group(1), m.group(1)),
         text,
     )
+
+
+NOTIFY_DELAY = 3  # Sekunden statt "Benachrichtigung nach X Min." (mindestens 5 Minuten)
+NOTIFY_DELAY_RE = re.compile(r"(    for:\n      )minutes: !input (notification_timeout|notification_timeout_tilted)\n")
+
+
+def notify_delay_variant(text: str) -> str:
+    """Ersetzt die Wartezeit der Fenster-offen-Meldung durch NOTIFY_DELAY Sekunden."""
+    if len(NOTIFY_DELAY_RE.findall(text)) != 2:
+        raise SystemExit("Die Trigger der Fenster-offen-Meldung sehen anders aus als erwartet - Ersatz nicht möglich.")
+    return NOTIFY_DELAY_RE.sub(lambda m: "%sseconds: %d\n" % (m.group(1), NOTIFY_DELAY), text)
 
 
 MIDNIGHT_EVENT = "bp_test_midnight"
@@ -1268,6 +1365,7 @@ def main() -> int:
     if not args.real_ticks:
         text = fast_tick_variant(text)
     text = midnight_variant(text)
+    text = notify_delay_variant(text)
 
     ha = HomeAssistant(text)
     began = time.time()
