@@ -53,6 +53,11 @@ class HAError(RuntimeError):
     pass
 
 
+def slug(text: str) -> str:
+    """Vereinfachtes slugify für Test-Namen (nur Buchstaben, Ziffern, Unterstrich)."""
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
 # --------------------------------------------------------------------------
 # Minimaler WebSocket-Client (nur Text-Frames, genug für die HA-API)
 # --------------------------------------------------------------------------
@@ -162,18 +167,17 @@ class WSClient:
                 ev.set()
 
     # -- API ---------------------------------------------------------------
-    def _next_id(self) -> int:
-        with self._id_lock:
-            self._id += 1
-            return self._id
-
     def call(self, payload: dict, timeout: float = 30) -> Any:
         if self._closed:
             raise HAError("WebSocket ist geschlossen")
-        mid = self._next_id()
         ev, box = threading.Event(), []
-        self._pending[mid] = (ev, box)
-        self._send(dict(payload, id=mid))
+        # Vergabe der ID und Senden unter einer Sperre: HA verlangt steigende IDs, parallele
+        # Fälle dürfen sich dazwischen nicht überholen
+        with self._id_lock:
+            self._id += 1
+            mid = self._id
+            self._pending[mid] = (ev, box)
+            self._send(dict(payload, id=mid))
         if not ev.wait(timeout):
             raise HAError("WebSocket-Timeout bei %s" % payload.get("type"))
         msg = box[0]
@@ -181,12 +185,28 @@ class WSClient:
             raise HAError("WebSocket-Fehler bei %s: %s" % (payload.get("type"), msg.get("error")))
         return msg.get("result")
 
-    def subscribe(self, event_type: str, handler) -> None:
-        mid = self._next_id()
-        self._handlers[mid] = handler
+    def subscribe_command(self, payload: dict, handler) -> None:
+        """Abo mit beliebigem Befehl (z. B. mobile_app/push_notification_channel)."""
         ev, box = threading.Event(), []
-        self._pending[mid] = (ev, box)
-        self._send({"id": mid, "type": "subscribe_events", "event_type": event_type})
+        with self._id_lock:
+            self._id += 1
+            mid = self._id
+            self._handlers[mid] = handler
+            self._pending[mid] = (ev, box)
+            self._send(dict(payload, id=mid))
+        if not ev.wait(15):
+            raise HAError("%s ohne Antwort" % payload.get("type"))
+        if not box[0].get("success", True):
+            raise HAError("%s abgelehnt: %s" % (payload.get("type"), box[0].get("error")))
+
+    def subscribe(self, event_type: str, handler) -> None:
+        ev, box = threading.Event(), []
+        with self._id_lock:
+            self._id += 1
+            mid = self._id
+            self._handlers[mid] = handler
+            self._pending[mid] = (ev, box)
+            self._send({"id": mid, "type": "subscribe_events", "event_type": event_type})
         if not ev.wait(15):
             raise HAError("subscribe_events ohne Antwort")
 
@@ -226,6 +246,7 @@ def build_configuration() -> str:
         "websocket_api:",
         "onboarding:",
         "scene:",
+        "mobile_app:",  # Benachrichtigungs-Geräte (Registrierung per API, bringt person: mit)
         "automation: !include automations.yaml",
     ]
     rig_range = range(1, RIGS + 1)
@@ -271,6 +292,7 @@ class HomeAssistant:
         self.log_path = CONFIG_DIR / "home-assistant.log"
         self._events: List[Tuple[float, str, str, Optional[float]]] = []
         self._cover_calls: List[Tuple[float, str, str]] = []
+        self._pushes: List[Tuple[float, str, dict]] = []
         self._ev_lock = threading.Lock()
         self._install_lock = threading.Lock()
         self.clock_offset = 0.0  # HA-Zeit minus Host-Zeit
@@ -464,6 +486,71 @@ class HomeAssistant:
         except HAError:
             pass
 
+    # -- Benachrichtigungs-Geräte (mobile_app) -----------------------------------
+    def register_phone(self, device_name: str) -> Tuple[str, str, str]:
+        """Registriert ein Companion-App-Gerät wie die App selbst (REST-API von mobile_app).
+
+        Liefert (device_id, webhook_id, device_tracker-Entität). Mit `push_websocket_channel` legt HA
+        den Dienst notify.mobile_app_<name> an und stellt über den lokalen Push-Kanal zu, den der
+        Test wie die App abonniert: Was dort ankommt, steht in `pushes_since`.
+        """
+        reg = self.rest(
+            "POST", "/api/mobile_app/registrations",
+            {"app_id": "io.bptest", "app_name": "bptest", "app_version": "1", "device_name": device_name,
+             "manufacturer": "bptest", "model": "phone", "os_name": "test", "os_version": "1",
+             "supports_encryption": False, "app_data": {"push_websocket_channel": True}},
+        )  # fmt: skip
+        webhook_id = reg["webhook_id"]
+        end = time.time() + 30
+        while time.time() < end:
+            devices = self.ws.call({"type": "config/device_registry/list"})
+            dev = [d for d in devices if d.get("name") == device_name]
+            if dev:
+                entities = self.ws.call({"type": "config/entity_registry/list"})
+                trackers = [
+                    e["entity_id"] for e in entities
+                    if e.get("device_id") == dev[0]["id"] and e["entity_id"].startswith("device_tracker.")
+                ]  # fmt: skip
+                services = self.rest("GET", "/api/services")
+                notify = [s for s in services if s["domain"] == "notify"]
+                has_service = notify and ("mobile_app_" + slug(device_name)) in notify[0]["services"]
+                if trackers and has_service:
+                    self._detach_from_persons(trackers[0])
+
+                    def on_push(event: dict, name: str = device_name) -> None:
+                        with self._ev_lock:
+                            self._pushes.append((time.monotonic(), name, event))
+
+                    self.ws.subscribe_command(
+                        {"type": "mobile_app/push_notification_channel", "webhook_id": webhook_id}, on_push
+                    )
+                    return dev[0]["id"], webhook_id, trackers[0]
+            time.sleep(0.3)
+        raise HAError("mobile_app-Gerät %r nicht vollständig eingerichtet" % device_name)
+
+    def _detach_from_persons(self, tracker: str) -> None:
+        """mobile_app hängt den Tracker an die Person des registrierenden Benutzers (hier: der eine
+        Testbenutzer für alle Fälle). Die Fälle legen ihre Personen selbst an, deshalb wieder lösen."""
+        with self._install_lock:
+            for person in self.ws.call({"type": "person/list"})["storage"]:
+                if tracker in person.get("device_trackers", []):
+                    self.ws.call({
+                        "type": "person/update", "person_id": person["id"], "name": person["name"],
+                        "user_id": person.get("user_id"), "picture": person.get("picture"),
+                        "device_trackers": [d for d in person["device_trackers"] if d != tracker],
+                    })  # fmt: skip
+
+    def set_phone_location(self, webhook_id: str, location_name: str) -> None:
+        """Standort wie die App melden ("home" / "not_home")."""
+        self._raw(
+            "POST", "/api/webhook/" + webhook_id,
+            {"type": "update_location", "data": {"gps": [52.52, 13.405], "gps_accuracy": 10, "location_name": location_name}},
+        )  # fmt: skip
+
+    def create_person(self, name: str, device_trackers: List[str]) -> str:
+        res = self.ws.call({"type": "person/create", "name": name, "device_trackers": device_trackers})
+        return "person." + slug(res["name"])
+
     # -- Ereignisprotokoll -----------------------------------------------------
     def _on_state_changed(self, event: dict) -> None:
         data = event.get("data", {})
@@ -487,6 +574,11 @@ class HomeAssistant:
         """Fahrbefehle an einen Rollladen, auch solche ohne Positionsänderung."""
         with self._ev_lock:
             return [s for (t, e, s) in self._cover_calls if e == entity_id and t >= t0]
+
+    def pushes_since(self, t0: float) -> List[Tuple[str, dict]]:
+        """Am Gerät angekommene Benachrichtigungen (Gerätename, Inhalt) seit t0."""
+        with self._ev_lock:
+            return [(n, d) for (t, n, d) in self._pushes if t >= t0]
 
     def events_since(self, t0: float, entity_id: str) -> List[Tuple[float, Optional[float]]]:
         with self._ev_lock:
