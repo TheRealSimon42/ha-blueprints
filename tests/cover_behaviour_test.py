@@ -515,6 +515,123 @@ def case_window_capitalized_states(t: Ctx) -> None:
     t.expect_position(0)
 
 
+# ---- Zufallsversatz morgens -----------------------------------------------------------------------
+def _run_ids(t: Ctx) -> set:
+    return {r["run_id"] for r in (t.ha.ws.call({"type": "trace/list", "domain": "automation", "item_id": t.auto_id}) or [])}
+
+
+def _drawn_delay(t: Ctx, known: set, timeout: float) -> Optional[float]:
+    """Wartezeit (s), die ein neuer Lauf gewürfelt hat, aus dessen Trace (auch während er noch wartet).
+
+    None, wenn innerhalb von `timeout` ein neuer Lauf ohne Warteschritt fertig wurde oder keiner kam."""
+    end = time.time() + timeout
+    while time.time() < end:
+        for run_id in _run_ids(t) - known:
+            full = t.ha.ws.call({"type": "trace/get", "domain": "automation", "item_id": t.auto_id, "run_id": run_id})
+            for items in full.get("trace", {}).values():
+                for item in items:
+                    result = item.get("result") or {}
+                    if "delay" in result:
+                        return float(result["delay"])
+            if full.get("state") == "stopped":
+                return None
+        time.sleep(0.3)
+    return None
+
+
+def _morning_with_delay(t: Ctx, min_wait: float = 0, **inputs) -> float:
+    """Morgens-Öffnen mit "Zufällige Verzögerung (max.)" = 1 Minute auslösen; gibt die gewürfelte Wartezeit zurück.
+
+    Mit `min_wait` wird neu ausgelöst, bis die Wartezeit lang genug ist, um darin etwas zu ändern
+    (je Versuch ist das mit 5 s zu ~92 % der Fall)."""
+    inputs.setdefault("morning_random_delay", 1)
+    for attempt in range(5):
+        t.avoid_midnight()
+        t.set_cover(0)
+        known = _run_ids(t) if t.installed else set()
+        t.set_morning(4)
+        if not t.installed:
+            t.install(morning_time=t.morning, **inputs)
+        drawn = _drawn_delay(t, known, 20)
+        if drawn is None:
+            t._fail("Morgens-Öffnen hat keinen Warteschritt (Zufallsverzögerung fehlt)")
+        if not 0 <= drawn <= 60:
+            t._fail("Gewürfelte Wartezeit %.0f s liegt außerhalb von 0 bis 60 s" % drawn)
+        if drawn >= min_wait:
+            return drawn
+        t.expect_position(100, timeout=drawn + 10, hold=0)  # zu kurz: abwarten und neu würfeln
+    t._fail("Fünfmal hintereinander unter %.0f s gewürfelt" % min_wait)
+    return 0.0
+
+
+@case(slow=True)
+def case_morning_random_delay_within_bounds(t: Ctx) -> None:
+    """Input-Beschreibung (Zufällige Verzögerung): öffnet zufällig 0 bis X Minuten später, nie früher."""
+    started = time.time()
+    drawn = _morning_with_delay(t)
+    waited = time.time() - started
+    if drawn > 3:
+        t.expect_stays(0, drawn - 2)  # vor Ablauf der Wartezeit bleibt er zu
+    t.expect_position(100, timeout=12)
+    if waited > 30:
+        t._fail("Unerwartet lange bis zum Auslösen (%.0f s)" % waited)
+
+
+@case()
+def case_morning_random_delay_zero_unchanged(t: Ctx) -> None:
+    """Input-Beschreibung: 0 = sofort, bisheriges Verhalten - kein Warteschritt, Öffnen zur Uhrzeit."""
+    t.avoid_midnight()
+    t.set_cover(0)
+    t.set_morning(5)
+    t.install(morning_time=t.morning, morning_random_delay=0)
+    t.expect_stays(0, 3)
+    t.expect_position(100, timeout=8)
+    if _drawn_delay(t, set(), 2) is not None:
+        t._fail("Trace enthält einen Warteschritt, obwohl die Verzögerung 0 ist")
+
+
+@case(slow=True)
+def case_morning_random_delay_night_on_cancels(t: Ctx) -> None:
+    """Input-Beschreibung: ist der Nachtmodus nach der Wartezeit wieder an, entfällt das Öffnen."""
+    t.turn_off(t.night)
+    drawn = _morning_with_delay(t, min_wait=5, night_mode_boolean=t.night)
+    t.turn_on(t.night)
+    t.expect_stays(0, drawn + 4)
+
+
+@case(slow=True)
+def case_morning_random_delay_pause_cancels(t: Ctx) -> None:
+    """Input-Beschreibung: ist die Automatik nach der Wartezeit pausiert, entfällt das Öffnen."""
+    t.turn_off(t.pause)
+    drawn = _morning_with_delay(t, min_wait=5, pause_boolean=[t.pause])
+    t.turn_on(t.pause)
+    t.expect_stays(0, drawn + 4)
+
+
+# serial: Mit eingeschaltetem Sonnenschutz (sonst blendet HA den Status-Helfer aus, er bleibt leer)
+# würde ein Test-Tick anderer Fälle den Beschattungs-Zweig dieser Automation mitlaufen lassen.
+# Geprüft wird die Neubewertung nach der Wartezeit: Status-Helfer seit Beginn der Wartezeit "an".
+@case(serial=True)
+def case_morning_random_delay_shading_started_cancels(t: Ctx) -> None:
+    """Input-Beschreibung: hat die Beschattung während der Wartezeit begonnen, entfällt das Öffnen."""
+    t.turn_off(t.shade)
+    drawn = _morning_with_delay(t, min_wait=5, shading_enabled=True, shading_status_helper=t.shade)
+    t.turn_on(t.shade)
+    t.expect_stays(0, drawn + 4)
+
+
+@case()
+def case_morning_random_delay_not_for_motion(t: Ctx) -> None:
+    """Input-Beschreibung: das Öffnen bei Bewegung reagiert trotz Zufallsverzögerung sofort."""
+    t.avoid_midnight()
+    t.virtual(t.motion, "off")
+    t.set_cover(0)
+    t.set_morning(-60)
+    t.install(morning_time=t.morning, morning_motion_sensor=t.motion, morning_random_delay=60)
+    t.virtual(t.motion, "on")
+    t.expect_position(100, timeout=5)
+
+
 # ---- Sanftes Wecken ------------------------------------------------------------------------------------
 # Kürzeste Dauer 1 Minute: von 0 auf 100 % sind das zwei Schritte (50 % zur Weckzeit, 100 % nach 60 s).
 @case(slow=True)

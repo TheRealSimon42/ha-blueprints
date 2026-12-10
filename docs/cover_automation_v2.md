@@ -68,6 +68,7 @@ Fenster, bis der Helfer gesetzt oder das Feature deaktiviert ist.
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
 | Morgens öffnen      | Fährt zur eingestellten Uhrzeit und/oder zum Sonnenaufgang auf die Zielposition (nur wenn geschlossener); optional erst bei der ersten Bewegung im Raum                  | `input_datetime`-Helfer (nur Uhrzeit) und/oder Sonnenaufgangs-Option |
 | Sanftes Wecken      | Öffnet morgens in Schritten über eine wählbare Dauer statt in einem Zug (nicht beim Öffnen per Bewegung)                                                                 | Rollladen mit Positionsangabe                                        |
+| Zufallsversatz      | Öffnet morgens zufällig bis zu X Minuten später (nicht beim Öffnen per Bewegung) — wirkt bei Abwesenheit bewohnt                                                         | — (Regler, Standard 0 = aus)                                         |
 | Fenster-Interaktion | Kippen → Lüftungsposition, Öffnen → ganz auf (optional: wie Kippen behandeln); nach dem Schließen zurück in die Ausgangsposition                                         | Fenstersensor                                                        |
 | Nachtmodus          | Schließt beim Einschalten des Helfers (wahlweise auf eine Nacht-Zielposition statt ganz zu); offene/gekippte Fenster bekommen eine Lüftungsposition                      | `input_boolean`, Zeitplan oder Binärsensor                           |
 | Sturmschutz         | Fährt bei Starkwind hoch (oder im Panzer-Modus herunter)                                                                                                                 | Wetter-Entität oder Wind-Sensor                                      |
@@ -176,6 +177,32 @@ Grenzen:
   Ohne Positionsangabe wird wie bisher in einem Zug geöffnet. Meldet ein Rollladen nach
   der Fahrt eine deutlich andere Position als befohlen oder bleibt er auf "öffnet"
   hängen, bricht das Wecken nach dem ersten Schritt ab.
+
+### Zufallsversatz morgens (Anwesenheitssimulation)
+
+Mit **"Zufällige Verzögerung (max.)"** im Abschnitt _Morgens öffnen_ würfelt jede
+Instanz jeden Morgen neu eine Wartezeit zwischen 0 und dem eingestellten Wert
+(sekundengenau) und öffnet erst danach, nur später, nie früher. Bei Abwesenheit wirkt
+das Haus dadurch bewohnt, weil die Rollläden nicht jeden Tag zur selben Minute fahren,
+und mehrere Rollläden fahren nicht im Gleichschritt los (manche Funk-Systeme
+verschlucken gleichzeitige Befehle). Die Verzögerung gilt für Uhrzeit, Sonnenaufgang
+und das Ende des Nachtmodus, nicht für das Öffnen bei Bewegung: Wer den Raum betritt,
+ist da und will Licht. Standard ist 0, dann gibt es keinen Warteschritt (bisheriges
+Verhalten). Mit sanftem Wecken beginnt das schrittweise Öffnen nach der Wartezeit.
+
+Nach der Wartezeit bewertet die Automation die Lage neu, statt blind zu fahren:
+
+- **Pause oder Notfall:** Ist die Automatik inzwischen pausiert oder meldet ein
+  Notfall-Sensor, entfällt das Öffnen. Es wird nicht nachgeholt.
+- **Nachtmodus wieder an:** Das Öffnen entfällt, der Nachtmodus hat wie beim Öffnen
+  ohne Verzögerung Vorrang.
+- **Beschattung begonnen:** Hat die Beschattung erst während der Wartezeit eingesetzt,
+  entfällt das Öffnen, sonst führe der Rollladen hoch und beim nächsten Takt gleich
+  wieder herunter.
+- **Sturm, Frostschutz, Position:** werden wie immer erst direkt vor der Fahrt geprüft,
+  also nach der Wartezeit.
+
+Abends gibt es (noch) keinen Zufallsversatz; der Nachtmodus schließt wie bisher sofort.
 
 ### Frostschutz
 
@@ -412,6 +439,13 @@ prüfen keine Anwesenheit.
 - **Sanftes Wecken** übersteht keinen Neustart und kein Neuladen der Automation — der
   Rollladen bleibt auf dem erreichten Zwischenstand (Details unter
   [Sanftes Wecken](#sanftes-wecken)).
+- **Neustart während der Zufallsverzögerung:** Startet Home Assistant während der
+  Wartezeit neu oder wird die Automation neu geladen bzw. gespeichert, entfällt das
+  Öffnen an diesem Morgen; der Rollladen bleibt zu, bis das nächste Ereignis ihn
+  übernimmt.
+- **Zufallsversatz je Instanz:** Jede Instanz würfelt für sich. Rollläden, die
+  gemeinsam fahren sollen (z. B. eine Fensterfront), lassen sich nicht gemeinsam
+  verzögern, dort den Regler auf 0 lassen.
 - **Bewegungs-Öffnen ohne Status-Helfer** reagiert auf jede Bewegung, solange seine
   Bedingungen stimmen: Wird der Rollladen tagsüber von Hand wieder komplett
   geschlossen und dann der Raum betreten, öffnet er erneut. Abhilfe: den
@@ -497,7 +531,9 @@ template:
 `input_boolean` "Urlaub" (von der eigenen Anwesenheits-Logik geschaltet) pausiert mit
 "AN pausiert" die normale Instanz. Wer im Urlaub andere Zeiten fahren will, legt eine
 zweite Instanz desselben Fensters mit eigenem Zeit-Helfer an und trägt dort denselben
-Urlaubs-Helfer mit "AUS pausiert" ein — so läuft immer genau eine der beiden.
+Urlaubs-Helfer mit "AUS pausiert" ein — so läuft immer genau eine der beiden. Damit die
+Rollläden morgens nicht jeden Tag zur selben Minute öffnen, hilft die "Zufällige
+Verzögerung (max.)" (siehe "Zufallsversatz morgens").
 
 **Rauchmelder / Alarm — alle Rollos hoch?** Ja, über den Abschnitt "Notfall-Öffnen
 (Rauchmelder)": Dort Rauch-, CO- oder Gasmelder auswählen (in allen Instanzen
