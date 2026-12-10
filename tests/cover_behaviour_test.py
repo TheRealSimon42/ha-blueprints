@@ -1394,6 +1394,236 @@ def case_notify_extra_service(t: Ctx) -> None:
         t._fail("Titel der Zusatz-Meldung: %r" % note.get("title"))
 
 
+# ---- Nachtmodus-Quelle: feste Uhrzeit, Sonnenhöhe; "Spätestens öffnen" (#82) ----------------------
+# Uhrzeit-Fälle laufen parallel (die Nacht hängt dort nicht an sun.sun). Die Nacht endet mit dem
+# morgendlichen Öffnen; die Morgens-Uhrzeit liegt deshalb eine Stunde zurück, damit "jetzt" im
+# Nacht-Fenster liegt. Sonnen-Fälle verändern sun.sun und laufen deshalb seriell (vor den
+# Beschattungs-Fällen) und stellen den Sonnenstand danach zurück.
+def _night_time_inputs(t: Ctx, close_offset: int, **extra) -> dict:
+    t.set_morning(-3600)
+    inputs = dict(night_mode_source="time", night_close_time=t.wall_time(close_offset), morning_time=t.morning)
+    inputs.update(extra)
+    return inputs
+
+
+@case()
+def case_night_time_closes(t: Ctx) -> None:
+    """Input-Beschreibung (#82): Quelle "Feste Uhrzeit" schließt zur Uhrzeit, ohne Helfer."""
+    t.avoid_midnight()
+    t.virtual(t.win, "off")
+    t.set_cover(100)
+    t.install(**_night_time_inputs(t, 8, window_sensor=t.win))
+    t.expect_stays(100, 3)
+    t.expect_position(0, timeout=20)
+
+
+@case()
+def case_night_time_window_open(t: Ctx) -> None:
+    """Doku: auch mit fester Uhrzeit bekommt ein offenes Fenster die Lüftungsposition (15 %)."""
+    t.avoid_midnight()
+    t.virtual(t.win, "on")
+    t.set_cover(100)
+    t.install(**_night_time_inputs(t, 6, window_sensor=t.win))
+    t.expect_position(15, timeout=20)
+
+
+@case()
+def case_night_time_window_tilted(t: Ctx) -> None:
+    """Doku: auch mit fester Uhrzeit bekommt ein gekipptes Fenster die Kipp-Position (20 %)."""
+    t.avoid_midnight()
+    t.virtual(t.win3, "tilted")
+    t.set_cover(100)
+    t.install(**_night_time_inputs(t, 6, window_sensor=t.win3))
+    t.expect_position(20, timeout=20)
+
+
+@case()
+def case_night_time_default_source_unchanged(t: Ctx) -> None:
+    """Gegenprobe: ohne Wahl der Quelle (Standard "Helfer") schließt die Uhrzeit nichts - Verhalten wie bisher."""
+    t.avoid_midnight()
+    t.virtual(t.win, "off")
+    t.set_cover(100)
+    t.set_morning(-3600)
+    t.install(window_sensor=t.win, night_close_time=t.wall_time(5), morning_time=t.morning)
+    t.expect_stays(100, 10)
+
+
+@case()
+def case_night_time_after_restart(t: Ctx) -> None:
+    """Neustart: die Nacht per Uhrzeit ist ein Zustand - frisch gestartet (Uhrzeit vorbei) gilt sie weiter."""
+    # Ein HA-Neustart lässt sich hier nicht auslösen; gleichwertig für die Automation: sie startet
+    # frisch (kein Lauf, keine Variablen), nachdem die Uhrzeit schon vorbei ist.
+    t.avoid_midnight()
+    t.virtual(t.win, "off")
+    t.set_cover(100)
+    t.install(**_night_time_inputs(t, -60, window_sensor=t.win))
+    t.expect_stays(100, 4)  # kein erneutes Schließen beim Start (wie from: "off" beim Helfer)
+    t.set_cover(0)
+    t.virtual(t.win, "on")
+    t.expect_position(15)  # Nacht erkannt: nur bis zur Lüftungsposition, nicht ganz auf
+
+
+@case()
+def case_night_time_restore_closes(t: Ctx) -> None:
+    """Doku: beginnt die Nacht (Uhrzeit) während des Lüftens, fährt der Rollladen danach zu statt zurück."""
+    t.avoid_midnight()
+    t.virtual(t.win, "off")
+    t.set_cover(30)
+    t.install(**_night_time_inputs(t, 10, window_sensor=t.win))
+    t.virtual(t.win, "on")
+    t.expect_position(100)  # tagsüber ganz auf
+    time.sleep(10)  # Uhrzeit vorbei; Nacht-Zweig: Fenster offen -> Lüftungsposition
+    t.expect_position(15, timeout=10)
+    t.virtual(t.win, "off")
+    t.expect_position(0)  # nicht zurück auf 30
+
+
+@case()
+def case_night_time_pause_end(t: Ctx) -> None:
+    """Doku: beim Ende der Pause wird die inzwischen begonnene Nacht (Uhrzeit) nachgeholt."""
+    t.avoid_midnight()
+    t.set_cover(100)
+    t.turn_on(t.pause)
+    t.install(**_night_time_inputs(t, 5, pause_boolean=[t.pause]))
+    t.expect_stays(100, 9)
+    t.turn_off(t.pause)
+    t.expect_position(0)
+
+
+@case()
+def case_night_time_emergency_end(t: Ctx) -> None:
+    """Doku: nach dem Rauchalarm wird die inzwischen begonnene Nacht (Uhrzeit) nachgeholt."""
+    t.avoid_midnight()
+    t.virtual(t.smoke, "off")
+    t.set_cover(0)
+    t.install(**_night_time_inputs(t, 6, emergency_sensors=[t.smoke]))
+    t.virtual(t.smoke, "on")
+    t.expect_position(100)
+    t.expect_stays(100, 7)  # Uhrzeit fällt in den Alarm: keine Fahrt
+    t.virtual(t.smoke, "off")
+    t.expect_position(0)
+
+
+@case(ticks=True)
+def case_night_time_blocks_shading(t: Ctx) -> None:
+    """Doku: in der Nacht (Uhrzeit, schon begonnen) wird nicht beschattet."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.set_morning(-3600)
+    # morning_enabled an: sonst blendet Home Assistant die Morgens-Uhrzeit aus (visible), und die Nacht
+    # endet mit dem Sonnenaufgang, den der Test nicht steuert. Die Uhrzeit liegt zurück, öffnet also nicht
+    t.install(**_shading_inputs(
+        t, night_mode_source="time", night_close_time=t.wall_time(-60), morning_time=t.morning,
+        morning_enabled=True,
+    ))  # fmt: skip
+    t.tick()
+    t.expect_stays(100, 4)
+    t.expect_state(t.shade, "off")
+
+
+def _night_sun_inputs(t: Ctx, earliest: int, latest: int, **extra) -> dict:
+    t.set_morning(-7200)
+    inputs = dict(
+        night_mode_source="sun", night_sun_elevation=-3, morning_time=t.morning,
+        night_earliest=t.wall_time(earliest), night_latest=t.wall_time(latest),
+    )  # fmt: skip
+    inputs.update(extra)
+    return inputs
+
+
+def _sun_case(t: Ctx, body: Callable[[], None]) -> None:
+    try:
+        body()
+    finally:
+        set_sun(t.ha, *SUN_PHASES[0])
+
+
+@case(serial=True)
+def case_night_sun_crosses_threshold(t: Ctx) -> None:
+    """Input-Beschreibung (#82): zwischen frühestens und spätestens schließt die Sonnenhöhe (-3 Grad)."""
+
+    def body() -> None:
+        t.avoid_midnight()
+        set_sun(t.ha, 5, 270)
+        t.virtual(t.win, "off")
+        t.set_cover(100)
+        t.install(**_night_sun_inputs(t, -3600, 3600, window_sensor=t.win))
+        t.expect_stays(100, 3)
+        set_sun(t.ha, -1, 280)  # noch über der Schwelle
+        t.expect_stays(100, 3)
+        set_sun(t.ha, -5, 290)
+        t.expect_position(0)
+
+    _sun_case(t, body)
+
+
+@case(serial=True)
+def case_night_sun_window_tilted(t: Ctx) -> None:
+    """Doku: auch nach Sonnenhöhe bekommt ein gekipptes Fenster die Kipp-Position (20 %)."""
+
+    def body() -> None:
+        t.avoid_midnight()
+        set_sun(t.ha, 5, 270)
+        t.virtual(t.win3, "tilted")
+        t.set_cover(100)
+        t.install(**_night_sun_inputs(t, -3600, 3600, window_sensor=t.win3))
+        set_sun(t.ha, -5, 290)
+        t.expect_position(20)
+
+    _sun_case(t, body)
+
+
+@case(serial=True)
+def case_night_sun_earliest_bound(t: Ctx) -> None:
+    """Input-Beschreibung (#82): steht die Sonne schon tief, beginnt die Nacht erst zu "frühestens"."""
+
+    def body() -> None:
+        t.avoid_midnight()
+        set_sun(t.ha, -5, 290)
+        t.set_cover(100)
+        t.install(**_night_sun_inputs(t, 8, 3600))
+        t.expect_stays(100, 4)
+        t.expect_position(0, timeout=20)
+
+    _sun_case(t, body)
+
+
+@case(serial=True)
+def case_night_sun_latest_bound(t: Ctx) -> None:
+    """Input-Beschreibung (#82): steht die Sonne noch hoch, beginnt die Nacht spätestens zu "spätestens"."""
+
+    def body() -> None:
+        t.avoid_midnight()
+        set_sun(t.ha, 5, 270)
+        t.set_cover(100)
+        t.install(**_night_sun_inputs(t, -3600, 8))
+        t.expect_stays(100, 4)
+        t.expect_position(0, timeout=20)
+
+    _sun_case(t, body)
+
+
+@case(serial=True)
+def case_morning_latest_opens(t: Ctx) -> None:
+    """Input-Beschreibung (#82): liegt der Sonnenaufgang später, öffnet "Spätestens öffnen um"."""
+
+    def body() -> None:
+        t.avoid_midnight()
+        rising = t.ha.template("{{ (utcnow() + timedelta(hours=2)).isoformat() }}").strip()
+        t.ha.set_state(
+            "sun.sun", "below_horizon",
+            {"elevation": -10, "azimuth": 90, "next_rising": rising,
+             "next_setting": "2099-01-01T20:00:00+00:00", "friendly_name": "Sun"},
+        )  # fmt: skip
+        t.set_cover(0)
+        t.install(morning_use_sun=True, morning_latest=t.wall_time(8))
+        t.expect_stays(0, 4)
+        t.expect_position(100, timeout=20)
+
+    _sun_case(t, body)
+
+
 # ---- Nur Pflichtfelder --------------------------------------------------------------------------------
 @case(serial=True)
 def case_minimal_inputs_no_errors(t: Ctx) -> None:
