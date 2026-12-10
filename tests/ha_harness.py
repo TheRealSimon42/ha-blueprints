@@ -4,8 +4,13 @@ Nur Standardbibliothek (Python >= 3.9) plus die Docker-CLI. Die HA-Konfiguration
 liegt in `tests/.ha-config/` (gitignored), weil Colima nur das Home-Verzeichnis
 in Container einhängt.
 
+Parallele Läufe: `BPTEST_CONTAINER` (Standard `blueprint-test`) und `BPTEST_PORT`
+(Standard 18126) setzen. Bei einem anderen Containernamen liegt die Konfiguration in
+`tests/.ha-config-<name>/`, damit sich gleichzeitige Läufe nicht überschreiben.
+
 Sicherheitsregeln:
-- Es wird ausschliesslich der Container `blueprint-test` angelegt und entfernt.
+- Es wird ausschliesslich der eine Container mit dem Namen aus `BPTEST_CONTAINER`
+  (Standard `blueprint-test`) angelegt und entfernt.
 - Das Passwort des Test-Benutzers wird zufällig erzeugt, nie ausgegeben und nie
   gespeichert; der Zugriff läuft über ein langlebiges Token, das nur im Speicher bleibt.
 """
@@ -15,6 +20,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -29,8 +35,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 REPO = Path(__file__).resolve().parent.parent
-CONFIG_DIR = REPO / "tests" / ".ha-config"
-CONTAINER = "blueprint-test"  # fest verdrahtet: nur dieser Container wird je entfernt
+DEFAULT_CONTAINER = "blueprint-test"
+# Nur dieser eine Container wird je angelegt und entfernt. Eigener Name je Lauf erlaubt
+# parallele Läufe (z. B. mehrere Agenten); Docker-Namensregeln gelten.
+CONTAINER = os.environ.get("BPTEST_CONTAINER", "").strip() or DEFAULT_CONTAINER
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", CONTAINER):
+    raise SystemExit("BPTEST_CONTAINER=%r ist kein gültiger Containername" % CONTAINER)
+# Eigener Config-Ordner je Container, damit gleichzeitige Läufe sich nicht überschreiben.
+CONFIG_DIR = REPO / "tests" / (".ha-config" if CONTAINER == DEFAULT_CONTAINER else ".ha-config-" + CONTAINER)
 IMAGE = os.environ.get("BPTEST_IMAGE", "ghcr.io/home-assistant/home-assistant:stable")
 PORT = int(os.environ.get("BPTEST_PORT", "18126"))
 HOST = "127.0.0.1"

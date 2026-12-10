@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ha_harness import PORT, REPO, RIGS, HAError, HomeAssistant  # noqa: E402
+from ha_harness import CONTAINER, PORT, REPO, RIGS, HAError, HomeAssistant  # noqa: E402
 
 DEFAULT_BLUEPRINT = REPO / "automations" / "cover_automation_v2.yaml"
 
@@ -1216,7 +1216,7 @@ def main() -> int:
     began = time.time()
     print("Blueprint: %s%s" % (args.blueprint, "  [MUTATION %s]" % args.mutate if args.mutate else ""))
     print("Ticks:     %s" % ("ECHT (time_pattern, wartet auf :00/:05/...)" if args.real_ticks else "schnell (Test-Event statt time_pattern)"))
-    print("Starte Home Assistant im Container 'blueprint-test' auf Port %d ..." % PORT)
+    print("Starte Home Assistant im Container '%s' auf Port %d ..." % (CONTAINER, PORT))
     try:
         ha.start()
         print("Home Assistant läuft (%.0fs). Starte %d Fälle." % (time.time() - began, len(selected)))
@@ -1296,7 +1296,7 @@ def main() -> int:
     finally:
         ha.stop(keep=args.keep)
         if args.keep:
-            print("Container 'blueprint-test' bleibt (--keep). Entfernen: docker rm -f blueprint-test")
+            print("Container '%s' bleibt (--keep). Entfernen: docker rm -f %s" % (CONTAINER, CONTAINER))
 
 
 if __name__ == "__main__":

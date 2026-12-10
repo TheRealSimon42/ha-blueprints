@@ -15,9 +15,10 @@ aus dem Code des Blueprints. Jeder Fall nennt in seiner Beschreibung, was er pr�
 - Docker läuft (hier: Colima), Image `ghcr.io/home-assistant/home-assistant:stable` ist lokal
   vorhanden oder wird beim ersten Lauf geladen.
 - Python ab 3.9, keine zusätzlichen Pakete (nur Standardbibliothek).
-- Der Container heißt immer `blueprint-test` und ist der einzige, den der Test anlegt und
-  entfernt. Host-Port 18126 (anders mit `BPTEST_PORT=...`). Die temporäre HA-Konfiguration liegt
-  in `tests/.ha-config/` (gitignored, wird nach dem Lauf geleert) — Colima bindet nur das
+- Der Container heißt standardmäßig `blueprint-test` (anders mit `BPTEST_CONTAINER=...`) und ist
+  der einzige, den der Test anlegt und entfernt. Host-Port 18126 (anders mit `BPTEST_PORT=...`).
+  Die temporäre HA-Konfiguration liegt in `tests/.ha-config/`, bei einem anderen Containernamen in
+  `tests/.ha-config-<name>/` (gitignored, wird nach dem Lauf geleert) — Colima bindet nur das
   Home-Verzeichnis ein.
 
 ## Aufruf
@@ -31,6 +32,18 @@ python3 tests/cover_behaviour_test.py --real-ticks          # mit den echten 5-M
 python3 tests/cover_behaviour_test.py --list                # Fälle mit Beschreibung
 python3 tests/cover_behaviour_test.py --keep                # Container nach dem Lauf behalten
 ```
+
+Mehrere Läufe gleichzeitig (z. B. zwei PR-Stände nebeneinander) brauchen je einen eigenen
+Containernamen und Port; Konfiguration und Container kommen sich dann nicht in die Quere:
+
+```bash
+BPTEST_CONTAINER=bp-a BPTEST_PORT=18150 python3 tests/cover_behaviour_test.py &
+BPTEST_CONTAINER=bp-b BPTEST_PORT=18151 python3 tests/cover_behaviour_test.py --blueprint /tmp/pr.yaml &
+wait
+```
+
+Zwei Läufe mit demselben Namen entfernen sich gegenseitig den Container. Ist der Port beim Start
+schon belegt, bricht der Test mit einer Meldung ab.
 
 Laufzeit im schnellen Modus: gut eineinhalb Minuten (Start von Home Assistant etwa 4 Sekunden, der
 Rest sind echte Wartezeiten). Ausgang `0` = alles grün, `1` = mindestens ein Fall rot, `2` = Testumgebung nicht startbar.
