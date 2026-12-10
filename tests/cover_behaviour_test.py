@@ -850,6 +850,40 @@ def case_shading_enable_entity_blocks(t: Ctx) -> None:
     t.expect_state(t.shade, "off")
 
 
+# ---- Zeitfenster der Beschattung -------------------------------------------------------------------------
+# Die Uhrzeiten liegen relativ zur aktuellen HA-Uhrzeit: "jetzt - 1 h bis jetzt + 1 h" enthält jetzt immer,
+# "jetzt + 1 h bis jetzt + 2 h" und "jetzt + 1 h bis jetzt - 1 h" nie - auch über Mitternacht.
+@case(ticks=True)
+def case_shading_time_window_blocks_start(t: Ctx) -> None:
+    """Doku (Zeitfenster): außerhalb von "frühestens ab"/"spätestens bis" startet keine Beschattung."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, shading_time_from=t.wall_time(3600), shading_time_until=t.wall_time(7200)))
+    t.tick()
+    t.expect_stays(100, 5)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_time_window_ends_shading(t: Ctx) -> None:
+    """Doku (Zeitfenster): im Zeitfenster wird beschattet; endet es, fährt der nächste Tick auf die Position nach der Beschattung."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    inside = dict(shading_time_from=t.wall_time(-3600), shading_time_until=t.wall_time(3600))
+    t.install(**_shading_inputs(t, shading_end_position=60, **inside))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1, timeout=30)
+    t.expect_state(t.shade, "on")
+    # Zeitfenster liegt jetzt außerhalb (über Mitternacht gerechnet: ab > bis); Sonne und Temperatur bleiben
+    outside = dict(shading_time_from=t.wall_time(3600), shading_time_until=t.wall_time(-3600))
+    t.install(**_shading_inputs(t, shading_end_position=60, **outside))
+    t.tick()
+    t.expect_position(60, timeout=30)
+    t.expect_state(t.shade, "off")
+
+
 @case(ticks=True)
 def case_solar_heating_opens(t: Ctx) -> None:
     """Doku: Sonnenheizen öffnet einen heruntergelassenen Rollladen bei Sonne und Kälte."""

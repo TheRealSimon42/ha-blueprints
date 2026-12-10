@@ -440,6 +440,9 @@ blueprint:
             Stehen beide Felder auf derselben Uhrzeit (Standard: beide 00:00:00),
             gibt es keine Einschränkung. Sonnenheizen ist davon nicht betroffen.
           default: "00:00:00"
+          visible:
+            field: shading_enabled
+            value: true
           selector:
             time: {}
         shading_time_until:
@@ -452,6 +455,9 @@ blueprint:
             "frühestens ab" später als diese Uhrzeit, reicht das Zeitfenster über
             Mitternacht hinweg.
           default: "00:00:00"
+          visible:
+            field: shading_enabled
+            value: true
           selector:
             time: {}
         window_height:
