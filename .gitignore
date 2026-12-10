@@ -1,0 +1,4 @@
+# Temporäre Home-Assistant-Konfiguration des Verhaltenstests (tests/)
+/tests/.ha-config/
+/tests/.ha-config-*/
+__pycache__/
