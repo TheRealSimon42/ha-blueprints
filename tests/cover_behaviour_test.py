@@ -611,6 +611,20 @@ def case_morning_weekend_time_gates_motion(t: Ctx) -> None:
     t.expect_stays(0, 6)
 
 
+@case()
+def case_morning_weekend_time_ends_timed_night(t: Ctx) -> None:
+    """Doku (freie Tage): mit Nachtmodus-Quelle "Feste Uhrzeit" endet die Nacht am freien Tag erst zur Uhrzeit für freie Tage."""
+    _avoid_midnight_within(t, 300)
+    t.virtual(t.workday, "off")
+    t.virtual(t.win, "off")
+    _weekend_run(
+        t, None, normal=-60, weekend=300, morning_workday_sensor=t.workday, window_sensor=t.win,
+        night_mode_source="time", night_close_time=t.wall_time(-120),
+    )  # fmt: skip
+    t.virtual(t.win, "on")  # nachts: nur Lüftungsposition statt ganz auf
+    t.expect_position(15, timeout=10)
+
+
 # ---- Sanftes Wecken ------------------------------------------------------------------------------------
 # Kürzeste Dauer 1 Minute: von 0 auf 100 % sind das zwei Schritte (50 % zur Weckzeit, 100 % nach 60 s).
 @case(slow=True)
