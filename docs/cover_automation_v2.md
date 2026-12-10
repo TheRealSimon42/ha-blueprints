@@ -1,6 +1,6 @@
 # Intelligente Rollladensteuerung — Dokumentation
 
-**Blueprint:** `automations/cover_automation_v2.yaml` · Mindestversion: Home Assistant 2024.10
+**Blueprint:** `automations/cover_automation_v2.yaml` · Mindestversion: Home Assistant 2026.11
 
 [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/TheRealSimon42/ha-blueprints/blob/main/automations/cover_automation_v2.yaml)
 
@@ -49,6 +49,15 @@ Jedes Feature darüber hinaus ist per Schalter zuschaltbar.
 4. Für Sonnenschutz/Sonnenheizen die **Fenstergeometrie** eintragen (Ausrichtung in
    Grad, Sichtfeld, Fensterhöhe, Brüstungshöhe) — Details unten.
 
+Das Formular zeigt nur, was gerade gebraucht wird: Die Detail-Felder von "Morgens
+öffnen", Sonnenschutz, Sonnenheizen, Moskito-Modus und Sturmschutz erscheinen erst,
+wenn der jeweilige Schalter "… aktivieren" eingeschaltet ist ("Verschiebung zum
+Sonnenaufgang" zusätzlich erst mit "Mit dem Sonnenaufgang öffnen"). Ausgeblendete
+Felder verwendet Home Assistant mit ihrem Standardwert; bereits eingetragene Werte
+gelten wieder, sobald der Schalter an ist. Die Wetter-Entität (Abschnitt Sturmschutz)
+und der Außentemperatur-Sensor (Abschnitt "Fenstergeometrie & Sonnenausrichtung")
+bleiben immer sichtbar, weil mehrere Features sie nutzen.
+
 Fehlt ein zwingend nötiger Helfer bei aktiviertem Feature, meldet sich die Automation
 selbst: Eine dauerhafte Benachrichtigung in Home Assistant benennt das betroffene
 Fenster, bis der Helfer gesetzt oder das Feature deaktiviert ist.
@@ -61,14 +70,18 @@ Fenster, bis der Helfer gesetzt oder das Feature deaktiviert ist.
 | Fenster-Interaktion | Kippen → Lüftungsposition, Öffnen → ganz auf (optional: wie Kippen behandeln); nach dem Schließen zurück in die Ausgangsposition                                         | Fenstersensor                                                        |
 | Nachtmodus          | Schließt beim Einschalten des Helfers (wahlweise auf eine Nacht-Zielposition statt ganz zu); offene/gekippte Fenster bekommen eine Lüftungsposition                      | `input_boolean`, Zeitplan oder Binärsensor                           |
 | Sturmschutz         | Fährt bei Starkwind hoch (oder im Panzer-Modus herunter)                                                                                                                 | Wetter-Entität oder Wind-Sensor                                      |
-| Sonnenschutz        | Beschattet anhand des Sonnenstands so, dass die Sonne höchstens X m in den Raum fällt; öffnet nach Ende wieder; optional an eine Freigabe-Entität (PV, Lux, …) gekoppelt | Status-Helfer, Geometrie, Temperaturquelle                           |
+| Sonnenschutz        | Beschattet anhand des Sonnenstands so, dass die Sonne höchstens X m in den Raum fällt; öffnet nach Ende wieder; optional an eine Freigabe-Entität (PV, Lux, …) gekoppelt | Status-Helfer, Geometrie, Temperaturquelle; optional Zeitfenster     |
 | Sonnenheizen        | Öffnet im Winter vergessene Rollos, wenn Sonne ins Fenster scheint und es kalt ist                                                                                       | eigener Status-Helfer, Geometrie                                     |
+| Notfall-Öffnen      | Fährt bei Rauch-/CO-/Gasalarm sofort ganz auf und hält den Rollladen oben, solange der Alarm anliegt (Fluchtweg, Zugang für die Feuerwehr)                               | Rauchmelder o. Ä. als Binärsensor (optional)                         |
 | Frostschutz         | Begrenzt bei Frost alle automatischen Aufwärts-Fahrten auf eine schonende Maximal-Position (festgefrorener Panzer)                                                       | Außentemperatur-Sensor                                               |
 | Moskito-Modus       | Schaltet beim Fensteröffnen nach Sonnenuntergang die Lichter im Raum aus (mit Ausnahmen)                                                                                 | Fenstersensor                                                        |
 | Benachrichtigungen  | Meldet zu lange offene/gekippte Fenster aufs Handy, mit "Rollladen schließen"-Button; verschwindet automatisch beim Schließen; optional Erinnerungen, Alexa & Co.        | Companion-App-Geräte oder Notify-Dienste, Fenstersensor              |
 | Pausieren           | Hält die komplette Automation an, solange ein Helfer eingeschaltet ist — z.B. während Videoaufnahmen oder wenn Gäste schlafen                                            | `input_boolean`-Helfer (optional)                                    |
 
-**Prioritäten:** Der **Sturmschutz gewinnt immer** — bei Starkwind bewegen weder
+**Prioritäten:** Ganz oben steht das **Notfall-Öffnen**: Meldet ein Rauchmelder
+Alarm, fährt der Rollladen ganz auf — ohne Rücksicht auf Pause, Fensterzustand,
+Sturm (auch Panzer-Modus) und Frost — und bleibt oben, bis alle Melder wieder aus
+sind. Danach gilt: Der **Sturmschutz gewinnt immer** — bei Starkwind bewegen weder
 Morgens-Öffnen noch Beschattung, Sonnenheizen oder das Zurückfahren den Rollladen,
 und auch der Pausier-Helfer hält ihn nicht auf (Schutz der Hardware geht vor).
 Danach kommt die Pause (solange ihr Helfer an ist, passiert sonst gar nichts),
@@ -100,7 +113,10 @@ morgens nicht automatisch, sondern erst bei der ersten Bewegung im Raum — frü
 zur Uhrzeit-Untergrenze, nur tagsüber, nicht bei aktivem Nachtmodus und nur, solange
 der Rollladen noch (nacht-)geschlossen ist. Wird der Raum den ganzen Tag nicht
 betreten, bleibt der Rollladen unten und auch die Abend-Fahrt entfällt (er ist ja
-schon zu).
+schon zu). Mit einem eigenen `input_boolean` als **"Status-Helfer für
+Bewegungs-Öffnen"** öffnet die Bewegung nur einmal am Tag: Wird der Rollladen danach
+von Hand wieder geschlossen (z. B. zum Filmeschauen), bleibt er bei der nächsten
+Bewegung zu. Die Automation setzt den Helfer um 00:00 Uhr zurück.
 
 ### Frostschutz
 
@@ -167,6 +183,26 @@ verhindert in jedem Fall, dass eine flatternde Quelle den Rollladen im
 5-Minuten-Takt fahren lässt. Bei "unavailable" startet keine neue Beschattung, eine
 laufende bleibt bestehen.
 
+### Zeitfenster für die Beschattung
+
+Mit **"Beschattung frühestens ab"** und **"Beschattung spätestens bis"** (Abschnitt
+Sonnenschutz) lässt sich die Beschattung auf eine Tageszeit begrenzen. Nur innerhalb
+dieses Zeitfensters startet sie und wird der Sonne nachgeführt. Endet das Zeitfenster
+während einer laufenden Beschattung, beendet der nächste Tick sie regulär — genau wie
+beim Verlassen des Sichtfelds: Der Status-Helfer geht aus, und der Rollladen fährt auf
+die "Position nach der Beschattung". Typische Anwendungen:
+
+- **Morgens nicht wecken:** "frühestens ab" auf 09:00 — das Ostfenster im
+  Schlafzimmer fährt nicht schon beim ersten Sonnenstrahl um 6 Uhr herunter.
+- **Abendsonne genießen:** "spätestens bis" auf 18:00 — danach wird nicht mehr
+  beschattet, auch wenn die tiefe Westsonne noch ins Fenster scheint.
+
+Stehen beide Felder auf derselben Uhrzeit (Standard: beide 00:00), gibt es keine
+Einschränkung. Es genügt, nur eines der Felder zu setzen: "bis" auf 00:00 bedeutet
+"bis Mitternacht". Die "bis"-Uhrzeit selbst gehört nicht mehr zum Zeitfenster (bei
+18:00 endet die Beschattung mit dem Tick um 18:00). Liegt "ab" später als "bis",
+reicht das Zeitfenster über Mitternacht. Sonnenheizen ignoriert das Zeitfenster.
+
 ### Manuelle Eingriffe während der Beschattung
 
 Die Automation weiß nie, _wer_ den Rollladen bewegt hat — sie vergleicht bei jedem
@@ -178,8 +214,8 @@ Tick nur die Ist-Position mit ihrem berechneten Sollwert:
   Rollladen wird in Ruhe gelassen.
 
 Diese "Sperre" gilt **bis zum Ende der laufenden Beschattungs-Episode** (Sonne
-verlässt das Sichtfeld, es kühlt ab, oder der Nachtmodus kommt). Das Episoden-Ende
-öffnet den Rollladen dann regulär — auch über die manuelle Position hinweg. Am
+verlässt das Sichtfeld, es kühlt ab, das Zeitfenster endet oder der Nachtmodus
+kommt). Das Episoden-Ende öffnet den Rollladen dann regulär — auch über die manuelle Position hinweg. Am
 nächsten Tag beginnt alles bei null; die Anfangsbewegung ist von der Toleranz
 ausgenommen. Stellst du den Rollladen manuell ungefähr dorthin, wo die Beschattung
 ihn haben will, übernimmt das Nachführen wieder stillschweigend. Sturm, Lüften und
@@ -248,6 +284,21 @@ Wandtaster kam (die Positions-Rückmeldung kommt immer vom Gerät selbst). Ein
 neustartfest zu speichern — und genau darauf bauen das automatische Wiederöffnen,
 die Einmal-Logik des Sonnenheizens und die Eingriffs-Erkennung auf.
 
+### Benachrichtigungen nur an Anwesende
+
+Standardmäßig geht die Fenster-offen-Meldung an alle ausgewählten Geräte. Mit dem
+Schalter "Nur anwesend" im Abschnitt Benachrichtigungen bekommt ein Gerät sie nur
+noch, wenn seine Person gerade zuhause ist — wer unterwegs ist, kann am Fenster
+ohnehin nichts ändern. Ein zusätzlicher Helfer ist dafür nicht nötig: Die Automation
+sucht zu jedem ausgewählten Gerät den Geräte-Tracker der Companion App. Ist dieser
+Tracker einer Person zugeordnet, zählt der Status der Person (`person.*`), sonst der
+des Trackers selbst — gesendet wird nur bei `home`. Geräte ohne Tracker bekommen die
+Meldung weiterhin immer. Das automatische Entfernen der Meldung beim Schließen des
+Fensters geht unabhängig davon an alle Geräte, damit nichts auf einem Handy hängen
+bleibt. Mit Erinnerungen wird vor jeder Erinnerung neu bestimmt, wer zuhause ist; ist
+gerade niemand da, entfällt diese Erinnerung, zählt aber mit. Die Zusatz-Dienste
+prüfen keine Anwesenheit.
+
 ## Bekannte Grenzen
 
 - **Wind-Sensor kurz nicht verfügbar** zählt als "windstill". Bewusste Entscheidung:
@@ -263,9 +314,13 @@ die Einmal-Logik des Sonnenheizens und die Eingriffs-Erkennung auf.
   m/s statt km/h, muss der Grenzwert entsprechend gesetzt werden.
 - **Sturm-Ende:** Nach dem Sturm bleibt der Rollladen in der Schutzposition, bis das
   nächste reguläre Ereignis (Nachtmodus, Morgens, Beschattung) ihn übernimmt.
-- **Bewegungs-Öffnen** reagiert auf jede Bewegung, solange seine Bedingungen stimmen:
-  Wird der Rollladen tagsüber von Hand wieder komplett geschlossen und dann der Raum
-  betreten, öffnet er erneut. Wer das nicht will, nutzt den Pausier-Helfer.
+- **Bewegungs-Öffnen ohne Status-Helfer** reagiert auf jede Bewegung, solange seine
+  Bedingungen stimmen: Wird der Rollladen tagsüber von Hand wieder komplett
+  geschlossen und dann der Raum betreten, öffnet er erneut. Abhilfe: den
+  "Status-Helfer für Bewegungs-Öffnen" setzen (oder den Pausier-Helfer nutzen).
+- **Status-Helfer für Bewegungs-Öffnen** wird um 00:00 Uhr zurückgesetzt. Läuft Home
+  Assistant um Mitternacht nicht (Neustart, Update), bleibt er an, und die Bewegung
+  öffnet an diesem Tag nicht; den Helfer dann von Hand ausschalten.
 - **Frostschutz** begrenzt die automatischen Fahrten, nicht das Zurückfahren auf eine
   gemerkte Ausgangsposition nach dem Lüften (die war ja bereits erreicht).
 - **Zusatz-Dienste werden nicht abgeräumt:** Beim Schließen des Fensters verschwindet
@@ -275,6 +330,11 @@ die Einmal-Logik des Sonnenheizens und die Eingriffs-Erkennung auf.
 - **Erinnerungen überleben keinen Neustart:** Ein Neustart von Home Assistant (ebenso
   das Speichern dieser Automation) beendet laufende Erinnerungen; sie werden danach
   nicht fortgesetzt.
+- **"Nur anwesend" holt nichts nach:** Kommt jemand erst nach Ablauf des Timeouts nach
+  Hause, während das Fenster noch offen ist, gibt es keine nachträgliche Meldung — der
+  Trigger feuert nur einmal. Mit Erinnerungen bekommt er die nächste Erinnerung: Wer
+  zuhause ist, wird vor jeder Erinnerung neu bestimmt. Die Zusatz-Dienste prüfen keine
+  Anwesenheit, sie bekommen jede Meldung.
 
 ## FAQ
 
@@ -329,25 +389,53 @@ template:
 zweite Instanz desselben Fensters mit eigenem Zeit-Helfer an und trägt dort denselben
 Urlaubs-Helfer mit "AUS pausiert" ein — so läuft immer genau eine der beiden.
 
-**Rauchmelder / Alarm — alle Rollos hoch?** Bewusst nicht im Blueprint: Ein Brandalarm
-ist ein Haus-Ereignis, kein Pro-Fenster-Verhalten. Eine einzige kleine Automation ist
-robuster: Trigger Rauchmelder → `cover.open_cover` auf alle Rollladen-Entitäten (plus
-Licht an, Türen entriegeln — was immer der Fluchtweg braucht). Sie übersteuert die
-Blueprint-Instanzen einfach; deren Eingriffs-Erkennung stört sich daran nicht.
+**Rauchmelder / Alarm — alle Rollos hoch?** Ja, über den Abschnitt "Notfall-Öffnen
+(Rauchmelder)": Dort Rauch-, CO- oder Gasmelder auswählen (in allen Instanzen
+dieselben, wenn das ganze Haus öffnen soll — eine Gruppe oder ein `input_boolean`,
+der den Alarm bündelt, geht auch). Bei Alarm fährt der Rollladen sofort ganz auf und
+bleibt oben, solange der Alarm anliegt; Nachtmodus, Beschattung, Sturmschutz und das
+Zurückfahren nach dem Lüften bewegen ihn in dieser Zeit nicht. Sind alle Melder
+wieder aus, wird ein inzwischen aktiver Nachtmodus nachgeholt. Wichtig: Das ist eine
+Komfort-Hilfe, kein Brandschutz — fällt im Brandfall Strom oder Funk aus, fährt kein
+Rollladen mehr. Licht an oder Türen entriegeln gehört weiterhin in eine eigene
+kleine Automation.
+
+**Beschattung gegen Blendung, auch wenn es draußen kühl ist?** Im Sonnenschutz
+"Unabhängig von der Außentemperatur beschatten (Blendschutz)" aktivieren. Dann zählt
+nur noch, ob die Sonne ins Fenster scheint; Wetterlagen-Filter und Freigabe-Entität
+gelten weiter (z. B. nur bei "sonnig" oder nur bei Anwesenheit am Schreibtisch). Nicht
+mit Sonnenheizen am selben Fenster kombinieren.
+
+**Sonnenheizen öffnet, obwohl es bedeckt ist?** Unter "Wetterlagen für Sonnenheizen"
+die Lagen auswählen, bei denen geöffnet werden soll (z. B. sonnig, teilweise bewölkt).
+Braucht eine Wetter-Entität im Sturmschutz-Abschnitt.
 
 **Die Beschattung tut nichts — warum?** Prüfe in dieser Reihenfolge: Gibt es eine
 Benachrichtigung wegen fehlendem Status-Helfer? Ist eine Temperaturquelle gesetzt
 (eigener Sensor oder Wetter-Entität im Sturmschutz-Abschnitt)? Liegt die
 Außentemperatur über der Schwelle, steht die Sonne im Sichtfeld (Ausrichtung
-korrekt?), ist eine gesetzte Freigabe-Entität "on", und ist das Fenster nicht
-komplett offen?
+korrekt?), ist eine gesetzte Freigabe-Entität "on", liegt die Uhrzeit im Zeitfenster
+("frühestens ab"/"spätestens bis"), und ist das Fenster nicht komplett offen?
+
+**Der Rollladen fährt morgens zur Beschattung herunter und weckt mich — oder abends,
+obwohl ich die Abendsonne genießen will?** Dafür gibt es im Sonnenschutz-Abschnitt
+das Zeitfenster: "Beschattung frühestens ab" (z. B. 09:00) verhindert den frühen Start,
+"Beschattung spätestens bis" (z. B. 18:00) beendet eine laufende Beschattung zur
+eingestellten Uhrzeit und fährt auf die "Position nach der Beschattung". Details
+unter [Zeitfenster für die Beschattung](#zeitfenster-für-die-beschattung).
 
 **Warum fährt der Rollladen nach dem Lüften zurück?** Beim Öffnen des Fensters merkt
 sich die Automation die Ausgangsposition und stellt sie nach dem Schließen wieder her
-(innerhalb des einstellbaren Zeitfensters). Kam inzwischen Nachtmodus, Sturm oder das
-morgendliche Öffnen, wird stattdessen deren Zustand hergestellt — die gemerkte
-Position gilt als veraltet, sobald die Automatik den Rollladen aus anderem Grund
-legitim bewegt hat.
+(innerhalb des einstellbaren Zeitfensters). Kam inzwischen Nachtmodus, Sturm, das
+morgendliche Öffnen, das Ende der Beschattung oder das Sonnenheizen, wird stattdessen
+deren Zustand hergestellt — die gemerkte Position gilt als veraltet, sobald die
+Automatik den Rollladen aus anderem Grund legitim bewegt hat.
+
+**Fährt der Rollladen auch, wenn er schon ganz offen oder zu ist?** Nein. Meldet er 0 %
+bzw. 100 %, spart sich die Automation den Fahrbefehl, weil manche Aktoren den Motor
+sonst kurz gegen die Endlage laufen lassen. Notfall-Öffnen, Sturmschutz und der
+"Rollladen schließen"-Knopf senden ihren Befehl immer. Das gilt auch für Rollläden, die
+ihre Position nicht melden oder nur schätzen.
 
 **Kann ich denselben Status-Helfer für mehrere Fenster verwenden?** Nein — er
 speichert den Zustand genau eines Fensters. Ein geteilter Helfer führt zu falschem
@@ -377,6 +465,16 @@ gekippt?** Dafür gibt es in der Fenster-Interaktion den Schalter "Öffnen wie K
 behandeln": Jedes "offen" gilt dann als "gekippt" — der Rollladen fährt auf die
 Kipp-Position statt komplett auf, und die Beschattung läuft weiter, statt zu
 pausieren. Typischer Fall: das Badfenster mit einfachem binärem Kontakt.
+
+**Ich schlafe bei gekipptem Fenster — kann der Rollladen nachts trotzdem auf die
+Nacht-Zielposition?** Ja — im Abschnitt Nachtmodus "Zielposition für nachts auch bei
+gekipptem Fenster" aktivieren. Gekippt zählt nachts dann wie geschlossen: Der
+Nachtmodus fährt auf die Nacht-Zielposition statt auf die Kipp-Position, und Kippen
+während der Nacht fährt den Rollladen nicht mehr hoch, sondern ebenfalls auf die
+Nacht-Zielposition. Ein komplett geöffnetes Fenster bekommt weiterhin die
+Nachtposition bei offenem Fenster, tagsüber bleibt die Kipp-Position. Mit "Öffnen wie
+Kippen behandeln" gilt das auch für jedes "offen" — dann nicht an Balkon- oder
+Terrassentüren verwenden (Aussperr-Gefahr).
 
 **Kann ich die Automation zeitweise anhalten?** Ja — im Abschnitt "Pausieren" einen
 oder mehrere `input_boolean`-Helfer auswählen. Die Logik ist wählbar: "AN
