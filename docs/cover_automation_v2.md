@@ -41,7 +41,9 @@ Jedes Feature darüber hinaus ist per Schalter zuschaltbar.
    - Nachtmodus: ein `input_boolean` (z. B. "Nacht-Modus"), ein **Zeitplan-Helfer**
      (Schedule) oder ein beliebiger Binärsensor. Einer für alle Instanzen; "an" heißt
      Nacht. Mit einem Zeitplan-Helfer schließen die Rollläden automatisch zum
-     Blockbeginn — ganz ohne eigene Zusatz-Automation.
+     Blockbeginn — ganz ohne eigene Zusatz-Automation. Ganz ohne Helfer geht es mit
+     der **Quelle des Nachtmodus** "Feste Uhrzeit" oder "Sonnenhöhe" (siehe
+     [Abends schließen](#abends-schließen-helfer-feste-uhrzeit-oder-sonnenhöhe)).
    - Sonnenschutz: ein `input_boolean` **pro Fenster** als Status-Speicher,
      Namensvorschlag: "Beschattung <Fenstername>".
    - Sonnenheizen: ein **weiterer** `input_boolean` pro Fenster (nicht denselben wie
@@ -64,21 +66,21 @@ Fenster, bis der Helfer gesetzt oder das Feature deaktiviert ist.
 
 ## Die Features im Überblick
 
-| Feature             | Was es tut                                                                                                                                                               | Voraussetzung                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| Morgens öffnen      | Fährt zur eingestellten Uhrzeit und/oder zum Sonnenaufgang auf die Zielposition (nur wenn geschlossener); optional erst bei der ersten Bewegung im Raum                  | `input_datetime`-Helfer (nur Uhrzeit) und/oder Sonnenaufgangs-Option |
-| Sanftes Wecken      | Öffnet morgens in Schritten über eine wählbare Dauer statt in einem Zug (nicht beim Öffnen per Bewegung)                                                                 | Rollladen mit Positionsangabe                                        |
-| Zufallsversatz      | Öffnet morgens zufällig bis zu X Minuten später (nicht beim Öffnen per Bewegung) — wirkt bei Abwesenheit bewohnt                                                         | — (Regler, Standard 0 = aus)                                         |
-| Fenster-Interaktion | Kippen → Lüftungsposition, Öffnen → ganz auf (optional: wie Kippen behandeln); nach dem Schließen zurück in die Ausgangsposition                                         | Fenstersensor                                                        |
-| Nachtmodus          | Schließt beim Einschalten des Helfers (wahlweise auf eine Nacht-Zielposition statt ganz zu); offene/gekippte Fenster bekommen eine Lüftungsposition                      | `input_boolean`, Zeitplan oder Binärsensor                           |
-| Sturmschutz         | Fährt bei Starkwind hoch (oder im Panzer-Modus herunter)                                                                                                                 | Wetter-Entität oder Wind-Sensor                                      |
-| Sonnenschutz        | Beschattet anhand des Sonnenstands so, dass die Sonne höchstens X m in den Raum fällt; öffnet nach Ende wieder; optional an eine Freigabe-Entität (PV, Lux, …) gekoppelt | Status-Helfer, Geometrie, Temperaturquelle; optional Zeitfenster     |
-| Sonnenheizen        | Öffnet im Winter vergessene Rollos, wenn Sonne ins Fenster scheint und es kalt ist                                                                                       | eigener Status-Helfer, Geometrie                                     |
-| Notfall-Öffnen      | Fährt bei Rauch-/CO-/Gasalarm sofort ganz auf und hält den Rollladen oben, solange der Alarm anliegt (Fluchtweg, Zugang für die Feuerwehr)                               | Rauchmelder o. Ä. als Binärsensor (optional)                         |
-| Frostschutz         | Begrenzt bei Frost alle automatischen Aufwärts-Fahrten auf eine schonende Maximal-Position (festgefrorener Panzer)                                                       | Außentemperatur-Sensor                                               |
-| Moskito-Modus       | Schaltet beim Fensteröffnen nach Sonnenuntergang die Lichter im Raum aus (mit Ausnahmen)                                                                                 | Fenstersensor                                                        |
-| Benachrichtigungen  | Meldet zu lange offene/gekippte Fenster aufs Handy, mit "Rollladen schließen"-Button; verschwindet automatisch beim Schließen; optional Erinnerungen, Alexa & Co.        | Companion-App-Geräte oder Notify-Dienste, Fenstersensor              |
-| Pausieren           | Hält die komplette Automation an, solange ein Helfer eingeschaltet ist — z.B. während Videoaufnahmen oder wenn Gäste schlafen                                            | `input_boolean`-Helfer (optional)                                    |
+| Feature             | Was es tut                                                                                                                                                                     | Voraussetzung                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Morgens öffnen      | Fährt zur eingestellten Uhrzeit und/oder zum Sonnenaufgang auf die Zielposition (nur wenn geschlossener); optional erst bei der ersten Bewegung im Raum                        | `input_datetime`-Helfer (nur Uhrzeit) und/oder Sonnenaufgangs-Option |
+| Sanftes Wecken      | Öffnet morgens in Schritten über eine wählbare Dauer statt in einem Zug (nicht beim Öffnen per Bewegung)                                                                       | Rollladen mit Positionsangabe                                        |
+| Zufallsversatz      | Öffnet morgens zufällig bis zu X Minuten später (nicht beim Öffnen per Bewegung) — wirkt bei Abwesenheit bewohnt                                                               | — (Regler, Standard 0 = aus)                                         |
+| Fenster-Interaktion | Kippen → Lüftungsposition, Öffnen → ganz auf (optional: wie Kippen behandeln); nach dem Schließen zurück in die Ausgangsposition                                               | Fenstersensor                                                        |
+| Nachtmodus          | Schließt beim Einschalten des Helfers, zur festen Uhrzeit oder nach Sonnenhöhe (wahlweise auf eine Nacht-Zielposition); offene/gekippte Fenster bekommen eine Lüftungsposition | Helfer (`input_boolean`, Zeitplan, Binärsensor) oder keiner          |
+| Sturmschutz         | Fährt bei Starkwind hoch (oder im Panzer-Modus herunter)                                                                                                                       | Wetter-Entität oder Wind-Sensor                                      |
+| Sonnenschutz        | Beschattet anhand des Sonnenstands so, dass die Sonne höchstens X m in den Raum fällt; öffnet nach Ende wieder; optional an eine Freigabe-Entität (PV, Lux, …) gekoppelt       | Status-Helfer, Geometrie, Temperaturquelle; optional Zeitfenster     |
+| Sonnenheizen        | Öffnet im Winter vergessene Rollos, wenn Sonne ins Fenster scheint und es kalt ist                                                                                             | eigener Status-Helfer, Geometrie                                     |
+| Notfall-Öffnen      | Fährt bei Rauch-/CO-/Gasalarm sofort ganz auf und hält den Rollladen oben, solange der Alarm anliegt (Fluchtweg, Zugang für die Feuerwehr)                                     | Rauchmelder o. Ä. als Binärsensor (optional)                         |
+| Frostschutz         | Begrenzt bei Frost alle automatischen Aufwärts-Fahrten auf eine schonende Maximal-Position (festgefrorener Panzer)                                                             | Außentemperatur-Sensor                                               |
+| Moskito-Modus       | Schaltet beim Fensteröffnen nach Sonnenuntergang die Lichter im Raum aus (mit Ausnahmen)                                                                                       | Fenstersensor                                                        |
+| Benachrichtigungen  | Meldet zu lange offene/gekippte Fenster aufs Handy, mit "Rollladen schließen"-Button; verschwindet automatisch beim Schließen; optional Erinnerungen, Alexa & Co.              | Companion-App-Geräte oder Notify-Dienste, Fenstersensor              |
+| Pausieren           | Hält die komplette Automation an, solange ein Helfer eingeschaltet ist — z.B. während Videoaufnahmen oder wenn Gäste schlafen                                                  | `input_boolean`-Helfer (optional)                                    |
 
 **Prioritäten:** Ganz oben steht das **Notfall-Öffnen**: Meldet ein Rauchmelder
 Alarm, fährt der Rollladen ganz auf — ohne Rücksicht auf Pause, Fensterzustand,
@@ -102,6 +104,13 @@ eingestellten Uhrzeit — es gilt der spätere der beiden Zeitpunkte. Im Sommer 
 die Uhrzeit also vor dem 5-Uhr-Sonnenaufgang, im Winter wartet das Öffnen auf die
 tatsächliche Helligkeit. Ohne gesetzten Uhrzeit-Helfer zählt allein der Sonnenaufgang.
 
+Nach oben begrenzt **"Spätestens öffnen um"** den Sonnenaufgangs-Modus: Liegt der
+Sonnenaufgang (plus Verschiebung) später, öffnet der Rollladen spätestens zu dieser
+Uhrzeit. Beispiel mit Uhrzeit 07:00, Obergrenze 08:00 und ohne Verschiebung: Im Juni
+öffnet er um 07:00, Anfang Oktober mit dem Sonnenaufgang gegen 07:30, im Dezember um
+08:00 statt erst gegen 08:15. Liegt die Obergrenze vor oder gleich der Uhrzeit, gilt
+die Uhrzeit. Der Standard 00:00:00 bedeutet: keine Obergrenze.
+
 Ein aktiver **Nachtmodus hat dabei Vorrang**: Liegt der Öffnungszeitpunkt noch im
 Nacht-Block (Sommer-Sonnenaufgang um 5, Schedule sagt bis 6:30 Nacht), öffnet der
 Rollladen nicht — stattdessen holt das **Ende des Nachtmodus** das verpasste Öffnen
@@ -119,6 +128,54 @@ schon zu). Mit einem eigenen `input_boolean` als **"Status-Helfer für
 Bewegungs-Öffnen"** öffnet die Bewegung nur einmal am Tag: Wird der Rollladen danach
 von Hand wieder geschlossen (z. B. zum Filmeschauen), bleibt er bei der nächsten
 Bewegung zu. Die Automation setzt den Helfer um 00:00 Uhr zurück.
+
+### Abends schließen: Helfer, feste Uhrzeit oder Sonnenhöhe
+
+Die **Quelle des Nachtmodus** legt fest, was die Nacht beginnen lässt:
+
+- **Helfer** (Standard, wie bisher): ein `input_boolean`, Zeitplan-Helfer oder
+  Binärsensor, gemeinsam für alle Fenster. Die Nacht dauert, solange er an ist; sein
+  Ende holt ein blockiertes Morgens-Öffnen nach (siehe oben). Für alles Seltenere
+  (Werktage, Ferien, zweistufiges Schließen) bleibt der Helfer der Weg.
+- **Feste Uhrzeit**: Dieser Rollladen schließt zur eingestellten Uhrzeit ("Nachtmodus
+  um", Standard 22:00), ganz ohne Helfer.
+- **Sonnenhöhe**: Die Nacht beginnt, sobald die Sonne abends unter die eingestellte
+  Höhe sinkt — nie vor "Nachtmodus frühestens um" (Standard 18:00) und spätestens zu
+  "Nachtmodus spätestens um" (Standard 22:30).
+
+Bei Uhrzeit und Sonnenhöhe endet die Nacht mit dem morgendlichen Öffnen: zur Uhrzeit
+für morgendliches Hochfahren, mit "Mit dem Sonnenaufgang öffnen" zum späteren von
+Uhrzeit und Sonnenaufgang (plus Verschiebung, höchstens bis "Spätestens öffnen um"),
+ohne beides zum Sonnenaufgang. Ist "Morgens öffnen" ausgeschaltet, endet sie mit dem
+Sonnenaufgang. Weil diese Nacht genau mit dem Öffnen endet, blockiert sie es nie.
+
+In allen drei Fällen verhält sich die Nacht gleich: keine Beschattung, kein
+Sonnenheizen, kein Bewegungs-Öffnen, ein offenes Fenster bekommt die Lüftungsposition,
+ein gekipptes die Kipp-Position (oder mit dem Schalter die Zielposition für nachts),
+und nach dem Lüften fährt der Rollladen wieder in die Nachtposition. Endet eine Pause
+oder ein Notfall in der Nacht, wird das Schließen nachgeholt. Uhrzeit und Sonnenhöhe
+sind dafür als **Zustand** umgesetzt, nicht nur als Auslöser: Nach einem Neustart von
+Home Assistant gilt die Nacht weiter. Wie beim Helfer schließt ein Neustart den
+Rollladen aber nicht erneut, ein nachts von Hand geöffneter Rollladen bleibt offen.
+
+Anhaltswerte für die Sonnenhöhe (Elevation aus der Standard-Integration "Sonne",
+`sun.sun`); eine Gradzahl entspricht übers Jahr etwa derselben Helligkeit:
+
+| Sonnenhöhe | Bedeutung                                                          |
+| ---------- | ------------------------------------------------------------------ |
+| +5° … +10° | Sonne noch ein Stück über dem Horizont, es ist hell                |
+| 0°         | etwa Sonnenuntergang (offiziell: −0,83°)                           |
+| −3°        | mitten in der bürgerlichen Dämmerung (Standard für den Nachtmodus) |
+| −6°        | Ende der bürgerlichen Dämmerung — ohne Licht wird es dunkel        |
+| −12°       | Ende der nautischen Dämmerung, praktisch Nacht                     |
+
+Beispiel mit 18:00, 22:30 und −3°: Im Winter steht die Sonne um 18:00 längst tief
+genug, der Rollladen schließt um 18:00. Im Juni sinkt sie gegen 22:00 unter −3°, dann
+schließt er um 22:00. Wo es im Hochsommer kaum dunkel wird, schließt er spätestens um
+22:30. Liegt "frühestens" nicht vor "spätestens", gilt "frühestens". Home Assistant
+aktualisiert die Sonnenhöhe nur alle paar Minuten, der Rollladen fährt deshalb ein
+paar Minuten nach dem rechnerischen Zeitpunkt. Helligkeit (Lux-Sensor) als weitere
+Quelle ist geplant; bis dahin geht das über einen Template-Binärsensor als Helfer.
 
 ### Sanftes Wecken
 
@@ -194,8 +251,8 @@ Nach der Wartezeit bewertet die Automation die Lage neu, statt blind zu fahren:
 
 - **Pause oder Notfall:** Ist die Automatik inzwischen pausiert oder meldet ein
   Notfall-Sensor, entfällt das Öffnen. Es wird nicht nachgeholt.
-- **Nachtmodus wieder an:** Das Öffnen entfällt, der Nachtmodus hat wie beim Öffnen
-  ohne Verzögerung Vorrang.
+- **Nachtmodus wieder an** (Quelle "Helfer"): Das Öffnen entfällt, der Nachtmodus hat
+  wie beim Öffnen ohne Verzögerung Vorrang.
 - **Beschattung begonnen:** Hat die Beschattung erst während der Wartezeit eingesetzt,
   entfällt das Öffnen, sonst führe der Rollladen hoch und beim nächsten Takt gleich
   wieder herunter.
@@ -480,6 +537,16 @@ prüfen keine Anwesenheit.
   das Speichern dieser Automation) beendet laufende Erinnerungen; sie werden danach
   nicht fortgesetzt.
 
+- **Nachtmodus per Uhrzeit oder Sonnenhöhe — verpasster Moment:** Läuft Home
+  Assistant genau dann nicht (Neustart, Update), wenn die Uhrzeit erreicht ist oder die
+  Sonne die Schwelle unterschreitet, wird die Fahrt nicht nachgeholt. Der
+  Nacht-_Zustand_ stimmt trotzdem (keine Beschattung, Lüftungsposition), nur die
+  Schließfahrt fehlt. "Nachtmodus spätestens um" nicht in die Morgendämmerung legen,
+  sonst schließt der Rollladen ein zweites Mal.
+- **Nachtmodus per Uhrzeit oder Sonnenhöhe und Sturm:** Wie beim Helfer prüft die
+  abendliche Schließfahrt den Sturmschutz nicht; das Nachholen nach Pause oder Notfall
+  dagegen schon.
+
 ## FAQ
 
 **Der Import schlägt fehl mit "mapping values are not allowed here"?** Dann wurde die
@@ -510,8 +577,11 @@ wenn alle Flügel (und die Fliegengittertür) geschlossen sind. Drei-Zustands-Lo
 **Mein Sensor meldet `Open`/`Closed`/`Tilted` mit Großbuchstaben?** Wird ab dieser
 Version automatisch verstanden — Groß-/Kleinschreibung spielt keine Rolle mehr.
 
-**Abends automatisch schließen — auch mit Sonnenuntergang?** Das ist die Aufgabe des
-Nachtmodus-Helfers, und der kann jetzt mehr als `input_boolean`: Ein
+**Abends automatisch schließen — auch mit Sonnenuntergang?** Am einfachsten über die
+**Quelle des Nachtmodus** "Sonnenhöhe" (mit frühester und spätester Uhrzeit) oder
+"Feste Uhrzeit", ganz ohne Helfer (siehe
+[Abends schließen](#abends-schließen-helfer-feste-uhrzeit-oder-sonnenhöhe)). Für mehr
+Spielraum bleibt der Nachtmodus-Helfer, und der kann mehr als `input_boolean`: Ein
 **Zeitplan-Helfer** schließt zur festen Uhrzeit (auch mit unterschiedlichen Zeiten je
 Wochentag — Wochenende!) und öffnet zum Blockende, falls der reguläre
 Öffnungszeitpunkt in den Nacht-Block fiel. Für Sonnenuntergangs-Logik einen Template-Binärsensor

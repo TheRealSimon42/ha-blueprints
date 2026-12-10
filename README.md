@@ -13,11 +13,13 @@ Pro Fenster/Rollladen wird eine eigene Automation erstellt — gemeinsame Helfer
 ist der Rollladen; der Fenstersensor ist optional (festverglaste Fenster!).
 
 - Morgens öffnen: zur Uhrzeit (input_datetime-Helfer), zum Sonnenaufgang mit
-  Verschiebung ("später von beiden"), oder erst bei Bewegung im Raum; optional als
-  sanftes Wecken in Schritten und mit Zufallsversatz (Anwesenheitssimulation)
+  Verschiebung ("später von beiden", optional mit Obergrenze "spätestens um"), oder
+  erst bei Bewegung im Raum; optional als sanftes Wecken in Schritten und mit
+  Zufallsversatz (Anwesenheitssimulation)
 - Fenster-Interaktion (offen/gekippt → Position, mit Rückfahr-Logik)
 - Nachtmodus inkl. Lüftungsposition bei offenem Fenster und optionaler
-  Nacht-Zielposition; Helfer darf input_boolean, Schedule oder Binärsensor sein
+  Nacht-Zielposition; Quelle wählbar: Helfer (input_boolean, Schedule oder
+  Binärsensor), feste Uhrzeit oder Sonnenhöhe mit frühester und spätester Uhrzeit
 - Notfall-Öffnen bei Rauch-/CO-/Gasalarm (fährt ganz auf und bleibt oben, solange der
   Alarm anliegt) — hat Vorrang vor allem
 - Sturmschutz (Wetter-Entität oder Wind-Sensor, optionaler Panzer-Modus) — hat Vorrang
