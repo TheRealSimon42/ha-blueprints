@@ -21,6 +21,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
@@ -524,8 +525,9 @@ def _run_ids(t: Ctx) -> set:
     return {r["run_id"] for r in (t.ha.ws.call({"type": "trace/list", "domain": "automation", "item_id": t.auto_id}) or [])}
 
 
-def _drawn_delay(t: Ctx, known: set, timeout: float) -> Optional[float]:
-    """Wartezeit (s), die ein neuer Lauf gewürfelt hat, aus dessen Trace (auch während er noch wartet).
+def _drawn_delay_step(t: Ctx, known: set, timeout: float) -> Optional[tuple]:
+    """(Wartezeit in s, Beginn als UTC-Zeitstempel) des Warteschritts, den ein neuer Lauf gewürfelt hat,
+    aus dessen Trace (auch während er noch wartet).
 
     None, wenn innerhalb von `timeout` ein neuer Lauf ohne Warteschritt fertig wurde oder keiner kam."""
     end = time.time() + timeout
@@ -536,46 +538,86 @@ def _drawn_delay(t: Ctx, known: set, timeout: float) -> Optional[float]:
                 for item in items:
                     result = item.get("result") or {}
                     if "delay" in result:
-                        return float(result["delay"])
+                        started = datetime.fromisoformat(item["timestamp"]).timestamp()
+                        return float(result["delay"]), started
             if full.get("state") == "stopped":
                 return None
         time.sleep(0.3)
     return None
 
 
-def _morning_with_delay(t: Ctx, min_wait: float = 0, **inputs) -> float:
-    """Morgens-Öffnen mit "Zufällige Verzögerung (max.)" = 1 Minute auslösen; gibt die gewürfelte Wartezeit zurück.
+def _drawn_delay(t: Ctx, known: set, timeout: float) -> Optional[float]:
+    step = _drawn_delay_step(t, known, timeout)
+    return None if step is None else step[0]
 
-    Mit `min_wait` wird neu ausgelöst, bis die Wartezeit lang genug ist, um darin etwas zu ändern
-    (je Versuch ist das mit 5 s zu ~92 % der Fall)."""
+
+def _morning_with_delay(t: Ctx, min_wait: float = 0, **inputs) -> tuple:
+    """Morgens-Öffnen mit "Zufällige Verzögerung (max.)" = 1 Minute auslösen.
+
+    Gibt (gewürfelte Wartezeit in s, Ende der Wartezeit als UTC-Zeitstempel in HA) zurück. Mit `min_wait`
+    wird neu ausgelöst, bis die Wartezeit lang genug ist, um darin etwas zu ändern (je Versuch ist das mit
+    15 s zu ~75 % der Fall). Die Automation wird vor dem Setzen der Uhrzeit angelegt: Das Anlegen läuft
+    über eine gemeinsame Sperre aller Fälle und kann unter Last länger dauern als der Vorlauf der Uhrzeit."""
     inputs.setdefault("morning_random_delay", 1)
-    for attempt in range(5):
+    for attempt in range(6):
         t.avoid_midnight()
         t.set_cover(0)
-        known = _run_ids(t) if t.installed else set()
-        t.set_morning(4)
         if not t.installed:
+            t.set_morning(-3600)  # eine Stunde entfernt: feuert während des Falls nicht
             t.install(morning_time=t.morning, **inputs)
-        drawn = _drawn_delay(t, known, 20)
-        if drawn is None:
+        known = _run_ids(t)
+        t.set_morning(4)
+        step = _drawn_delay_step(t, known, 20)
+        if step is None:
             t._fail("Morgens-Öffnen hat keinen Warteschritt (Zufallsverzögerung fehlt)")
+        drawn, started = step
         if not 0 <= drawn <= 60:
             t._fail("Gewürfelte Wartezeit %.0f s liegt außerhalb von 0 bis 60 s" % drawn)
         if drawn >= min_wait:
-            return drawn
+            return drawn, started + drawn
         t.expect_position(100, timeout=drawn + 10, hold=0)  # zu kurz: abwarten und neu würfeln
-    t._fail("Fünfmal hintereinander unter %.0f s gewürfelt" % min_wait)
-    return 0.0
+    t._fail("Sechsmal hintereinander unter %.0f s gewürfelt" % min_wait)
+    return 0.0, 0.0
+
+
+def _wait_run_stopped(t: Ctx, known: set, timeout: float = 90) -> None:
+    end = time.time() + timeout
+    while time.time() < end:
+        runs = t.ha.ws.call({"type": "trace/list", "domain": "automation", "item_id": t.auto_id}) or []
+        if all(r.get("state") == "stopped" for r in runs if r["run_id"] not in known):
+            return
+        time.sleep(0.5)
+    t._fail("Lauf mit Zufallsverzögerung wurde nicht fertig")
+
+
+def _blocked_during_delay(t: Ctx, block: Callable[[], None], unblock: Callable[[], None], **inputs) -> None:
+    """Während der gewürfelten Wartezeit `block()` ausführen; danach darf sich der Rollladen nicht bewegen.
+
+    Die Aussage gilt nur, wenn `block()` mit Abstand vor dem Ende der Wartezeit in HA angekommen ist. Unter
+    Last (viele Fälle parallel, eine gemeinsame Websocket-Verbindung) kann schon das Erkennen der Wartezeit
+    im Trace mehrere Sekunden dauern. Das wird an der HA-Uhr geprüft; kam `block()` zu spät, ist der
+    Versuch nicht aussagekräftig: aufheben, den Lauf zu Ende laufen lassen und neu würfeln."""
+    for attempt in range(4):
+        _, delay_end = _morning_with_delay(t, min_wait=15, **inputs)
+        block()
+        margin = delay_end - t.ha.utc_now()
+        if margin >= 3:
+            t.expect_stays(0, margin + 4)
+            return
+        unblock()
+        _wait_run_stopped(t, set())
+    t._fail("Viermal kam die Änderung nicht rechtzeitig vor dem Ende der Wartezeit an (HA überlastet?)")
 
 
 @case(slow=True)
 def case_morning_random_delay_within_bounds(t: Ctx) -> None:
     """Input-Beschreibung (Zufällige Verzögerung): öffnet zufällig 0 bis X Minuten später, nie früher."""
     started = time.time()
-    drawn = _morning_with_delay(t)
+    drawn, delay_end = _morning_with_delay(t)
     waited = time.time() - started
-    if drawn > 3:
-        t.expect_stays(0, drawn - 2)  # vor Ablauf der Wartezeit bleibt er zu
+    left = delay_end - t.ha.utc_now()
+    if left > 1:
+        t.expect_stays(0, left - 1)  # vor Ablauf der Wartezeit bleibt er zu
     t.expect_position(100, timeout=12)
     if waited > 30:
         t._fail("Unerwartet lange bis zum Auslösen (%.0f s)" % waited)
@@ -586,9 +628,14 @@ def case_morning_random_delay_zero_unchanged(t: Ctx) -> None:
     """Input-Beschreibung: 0 = sofort, bisheriges Verhalten - kein Warteschritt, Öffnen zur Uhrzeit."""
     t.avoid_midnight()
     t.set_cover(0)
-    t.set_morning(5)
+    t.set_morning(-3600)
+    # Erst anlegen, dann die Uhrzeit setzen: Das Anlegen wartet unter Last auf die anderen Fälle
     t.install(morning_time=t.morning, morning_random_delay=0)
-    t.expect_stays(0, 3)
+    t.set_morning(8)
+    due = float(t.ha.template("{{ today_at(states('%s').split(' ')[-1]).timestamp() }}" % t.morning).strip())
+    left = due - t.ha.utc_now()
+    if left > 1:
+        t.expect_stays(0, left - 1)  # vor der Uhrzeit bleibt er zu
     t.expect_position(100, timeout=8)
     if _drawn_delay(t, set(), 2) is not None:
         t._fail("Trace enthält einen Warteschritt, obwohl die Verzögerung 0 ist")
@@ -598,18 +645,14 @@ def case_morning_random_delay_zero_unchanged(t: Ctx) -> None:
 def case_morning_random_delay_night_on_cancels(t: Ctx) -> None:
     """Input-Beschreibung: ist der Nachtmodus nach der Wartezeit wieder an, entfällt das Öffnen."""
     t.turn_off(t.night)
-    drawn = _morning_with_delay(t, min_wait=5, night_mode_boolean=t.night)
-    t.turn_on(t.night)
-    t.expect_stays(0, drawn + 4)
+    _blocked_during_delay(t, lambda: t.turn_on(t.night), lambda: t.turn_off(t.night), night_mode_boolean=t.night)
 
 
 @case(slow=True)
 def case_morning_random_delay_pause_cancels(t: Ctx) -> None:
     """Input-Beschreibung: ist die Automatik nach der Wartezeit pausiert, entfällt das Öffnen."""
     t.turn_off(t.pause)
-    drawn = _morning_with_delay(t, min_wait=5, pause_boolean=[t.pause])
-    t.turn_on(t.pause)
-    t.expect_stays(0, drawn + 4)
+    _blocked_during_delay(t, lambda: t.turn_on(t.pause), lambda: t.turn_off(t.pause), pause_boolean=[t.pause])
 
 
 # serial: Mit eingeschaltetem Sonnenschutz (sonst blendet HA den Status-Helfer aus, er bleibt leer)
@@ -619,9 +662,9 @@ def case_morning_random_delay_pause_cancels(t: Ctx) -> None:
 def case_morning_random_delay_shading_started_cancels(t: Ctx) -> None:
     """Input-Beschreibung: hat die Beschattung während der Wartezeit begonnen, entfällt das Öffnen."""
     t.turn_off(t.shade)
-    drawn = _morning_with_delay(t, min_wait=5, shading_enabled=True, shading_status_helper=t.shade)
-    t.turn_on(t.shade)
-    t.expect_stays(0, drawn + 4)
+    _blocked_during_delay(
+        t, lambda: t.turn_on(t.shade), lambda: t.turn_off(t.shade), shading_enabled=True, shading_status_helper=t.shade
+    )
 
 
 @case()
