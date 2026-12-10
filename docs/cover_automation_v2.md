@@ -37,7 +37,8 @@ Jedes Feature darüber hinaus ist per Schalter zuschaltbar.
    - Morgens öffnen: ein `input_datetime`-Helfer, **nur mit Uhrzeit, ohne Datum**
      (ein Datum+Zeit-Helfer feuert nur ein einziges Mal!). Einer für alle Instanzen.
      Alternativ oder zusätzlich: "Mit dem Sonnenaufgang öffnen" aktivieren — es gilt
-     dann der spätere der beiden Zeitpunkte.
+     dann der spätere der beiden Zeitpunkte. Wer an freien Tagen später öffnen will,
+     legt einen zweiten solchen Helfer an (siehe "Abweichende Uhrzeit an freien Tagen").
    - Nachtmodus: ein `input_boolean` (z. B. "Nacht-Modus"), ein **Zeitplan-Helfer**
      (Schedule) oder ein beliebiger Binärsensor. Einer für alle Instanzen; "an" heißt
      Nacht. Mit einem Zeitplan-Helfer schließen die Rollläden automatisch zum
@@ -64,20 +65,20 @@ Fenster, bis der Helfer gesetzt oder das Feature deaktiviert ist.
 
 ## Die Features im Überblick
 
-| Feature             | Was es tut                                                                                                                                                               | Voraussetzung                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| Morgens öffnen      | Fährt zur eingestellten Uhrzeit und/oder zum Sonnenaufgang auf die Zielposition (nur wenn geschlossener); optional erst bei der ersten Bewegung im Raum                  | `input_datetime`-Helfer (nur Uhrzeit) und/oder Sonnenaufgangs-Option |
-| Sanftes Wecken      | Öffnet morgens in Schritten über eine wählbare Dauer statt in einem Zug (nicht beim Öffnen per Bewegung)                                                                 | Rollladen mit Positionsangabe                                        |
-| Fenster-Interaktion | Kippen → Lüftungsposition, Öffnen → ganz auf (optional: wie Kippen behandeln); nach dem Schließen zurück in die Ausgangsposition                                         | Fenstersensor                                                        |
-| Nachtmodus          | Schließt beim Einschalten des Helfers (wahlweise auf eine Nacht-Zielposition statt ganz zu); offene/gekippte Fenster bekommen eine Lüftungsposition                      | `input_boolean`, Zeitplan oder Binärsensor                           |
-| Sturmschutz         | Fährt bei Starkwind hoch (oder im Panzer-Modus herunter)                                                                                                                 | Wetter-Entität oder Wind-Sensor                                      |
-| Sonnenschutz        | Beschattet anhand des Sonnenstands so, dass die Sonne höchstens X m in den Raum fällt; öffnet nach Ende wieder; optional an eine Freigabe-Entität (PV, Lux, …) gekoppelt | Status-Helfer, Geometrie, Temperaturquelle; optional Zeitfenster     |
-| Sonnenheizen        | Öffnet im Winter vergessene Rollos, wenn Sonne ins Fenster scheint und es kalt ist                                                                                       | eigener Status-Helfer, Geometrie                                     |
-| Notfall-Öffnen      | Fährt bei Rauch-/CO-/Gasalarm sofort ganz auf und hält den Rollladen oben, solange der Alarm anliegt (Fluchtweg, Zugang für die Feuerwehr)                               | Rauchmelder o. Ä. als Binärsensor (optional)                         |
-| Frostschutz         | Begrenzt bei Frost alle automatischen Aufwärts-Fahrten auf eine schonende Maximal-Position (festgefrorener Panzer)                                                       | Außentemperatur-Sensor                                               |
-| Moskito-Modus       | Schaltet beim Fensteröffnen nach Sonnenuntergang die Lichter im Raum aus (mit Ausnahmen)                                                                                 | Fenstersensor                                                        |
-| Benachrichtigungen  | Meldet zu lange offene/gekippte Fenster aufs Handy, mit "Rollladen schließen"-Button; verschwindet automatisch beim Schließen; optional Erinnerungen, Alexa & Co.        | Companion-App-Geräte oder Notify-Dienste, Fenstersensor              |
-| Pausieren           | Hält die komplette Automation an, solange ein Helfer eingeschaltet ist — z.B. während Videoaufnahmen oder wenn Gäste schlafen                                            | `input_boolean`-Helfer (optional)                                    |
+| Feature             | Was es tut                                                                                                                                                                                           | Voraussetzung                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Morgens öffnen      | Fährt zur eingestellten Uhrzeit und/oder zum Sonnenaufgang auf die Zielposition (nur wenn geschlossener); optional erst bei der ersten Bewegung im Raum und an freien Tagen zu einer anderen Uhrzeit | `input_datetime`-Helfer (nur Uhrzeit) und/oder Sonnenaufgangs-Option |
+| Sanftes Wecken      | Öffnet morgens in Schritten über eine wählbare Dauer statt in einem Zug (nicht beim Öffnen per Bewegung)                                                                                             | Rollladen mit Positionsangabe                                        |
+| Fenster-Interaktion | Kippen → Lüftungsposition, Öffnen → ganz auf (optional: wie Kippen behandeln); nach dem Schließen zurück in die Ausgangsposition                                                                     | Fenstersensor                                                        |
+| Nachtmodus          | Schließt beim Einschalten des Helfers (wahlweise auf eine Nacht-Zielposition statt ganz zu); offene/gekippte Fenster bekommen eine Lüftungsposition                                                  | `input_boolean`, Zeitplan oder Binärsensor                           |
+| Sturmschutz         | Fährt bei Starkwind hoch (oder im Panzer-Modus herunter)                                                                                                                                             | Wetter-Entität oder Wind-Sensor                                      |
+| Sonnenschutz        | Beschattet anhand des Sonnenstands so, dass die Sonne höchstens X m in den Raum fällt; öffnet nach Ende wieder; optional an eine Freigabe-Entität (PV, Lux, …) gekoppelt                             | Status-Helfer, Geometrie, Temperaturquelle; optional Zeitfenster     |
+| Sonnenheizen        | Öffnet im Winter vergessene Rollos, wenn Sonne ins Fenster scheint und es kalt ist                                                                                                                   | eigener Status-Helfer, Geometrie                                     |
+| Notfall-Öffnen      | Fährt bei Rauch-/CO-/Gasalarm sofort ganz auf und hält den Rollladen oben, solange der Alarm anliegt (Fluchtweg, Zugang für die Feuerwehr)                                                           | Rauchmelder o. Ä. als Binärsensor (optional)                         |
+| Frostschutz         | Begrenzt bei Frost alle automatischen Aufwärts-Fahrten auf eine schonende Maximal-Position (festgefrorener Panzer)                                                                                   | Außentemperatur-Sensor                                               |
+| Moskito-Modus       | Schaltet beim Fensteröffnen nach Sonnenuntergang die Lichter im Raum aus (mit Ausnahmen)                                                                                                             | Fenstersensor                                                        |
+| Benachrichtigungen  | Meldet zu lange offene/gekippte Fenster aufs Handy, mit "Rollladen schließen"-Button; verschwindet automatisch beim Schließen; optional Erinnerungen, Alexa & Co.                                    | Companion-App-Geräte oder Notify-Dienste, Fenstersensor              |
+| Pausieren           | Hält die komplette Automation an, solange ein Helfer eingeschaltet ist — z.B. während Videoaufnahmen oder wenn Gäste schlafen                                                                        | `input_boolean`-Helfer (optional)                                    |
 
 **Prioritäten:** Ganz oben steht das **Notfall-Öffnen**: Meldet ein Rauchmelder
 Alarm, fährt der Rollladen ganz auf — ohne Rücksicht auf Pause, Fensterzustand,
@@ -118,6 +119,30 @@ schon zu). Mit einem eigenen `input_boolean` als **"Status-Helfer für
 Bewegungs-Öffnen"** öffnet die Bewegung nur einmal am Tag: Wird der Rollladen danach
 von Hand wieder geschlossen (z. B. zum Filmeschauen), bleibt er bei der nächsten
 Bewegung zu. Die Automation setzt den Helfer um 00:00 Uhr zurück.
+
+### Abweichende Uhrzeit an freien Tagen (Wochenende, Feiertage, Ferien)
+
+Mit einem zweiten `input_datetime`-Helfer (nur Uhrzeit) im Feld **"Abweichende Uhrzeit
+an freien Tagen"** öffnet der Rollladen an freien Tagen zu dieser Uhrzeit statt zur
+normalen, z. B. werktags 6:30 und am Wochenende 9:00. Die Uhrzeit für freie Tage ersetzt
+die normale an diesen Tagen überall, wo sie wirkt: beim Öffnen zur Uhrzeit, als
+"frühestens ab" für den Sonnenaufgang und für das Öffnen bei Bewegung und beim Nachholen
+am Ende des Nachtmodus (endet die Nacht samstags um 7:00 und die Uhrzeit für freie Tage
+ist 9:00, öffnet der Rollladen um 9:00).
+
+Freie Tage sind ohne weitere Einstellung **Samstag und Sonntag**. Mit dem
+**Arbeitstag-Sensor** bestimmt stattdessen ein Sensor, welche Tage frei sind: Er meldet
+an Arbeitstagen "an" und an freien Tagen "aus". Der Binärsensor der
+[Workday-Integration](https://www.home-assistant.io/integrations/workday/) kennt
+Wochenende und Feiertage deines Bundeslands. Schulferien oder Urlaub kommen über einen
+eigenen Template-Binärsensor dazu, der z. B. Workday und einen Kalender oder einen
+`input_boolean` "Urlaub" verknüpft. Weil die Helfer pro Instanz gewählt werden, kann das
+Kinderzimmer einen anderen Arbeitstag-Sensor nutzen als das Elternschlafzimmer
+(Schulferien hier, Arbeitstage dort).
+
+Leer gelassen gilt wie bisher die normale Uhrzeit an allen Tagen. Ist der Helfer für
+freie Tage nicht verfügbar, gilt ebenfalls die normale Uhrzeit, und ist der
+Arbeitstag-Sensor nicht verfügbar, gelten Samstag und Sonntag als frei.
 
 ### Sanftes Wecken
 
@@ -497,7 +522,9 @@ template:
 `input_boolean` "Urlaub" (von der eigenen Anwesenheits-Logik geschaltet) pausiert mit
 "AN pausiert" die normale Instanz. Wer im Urlaub andere Zeiten fahren will, legt eine
 zweite Instanz desselben Fensters mit eigenem Zeit-Helfer an und trägt dort denselben
-Urlaubs-Helfer mit "AUS pausiert" ein — so läuft immer genau eine der beiden.
+Urlaubs-Helfer mit "AUS pausiert" ein — so läuft immer genau eine der beiden. Geht es nur
+um eine spätere Öffnungszeit im Urlaub, reicht die "Abweichende Uhrzeit an freien Tagen"
+mit einem Arbeitstag-Sensor, der im Urlaub "aus" meldet.
 
 **Rauchmelder / Alarm — alle Rollos hoch?** Ja, über den Abschnitt "Notfall-Öffnen
 (Rauchmelder)": Dort Rauch-, CO- oder Gasmelder auswählen (in allen Instanzen

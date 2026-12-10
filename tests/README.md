@@ -59,7 +59,7 @@ Positionsverläufe und den Trace der Automation (Trigger, gewählte Zweige) aus.
 Rund 50 Fälle in diesen Gruppen: Nachtmodus (schließen, Zielposition, offenes/gekipptes Fenster),
 Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
-(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung), Sonnenschutz (Start, Ende, manueller Eingriff,
+(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung, Uhrzeit an freien Tagen), Sonnenschutz (Start, Ende, manueller Eingriff,
 Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung), Sonnenheizen,
 Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
 beim Schließen, Erinnerungen, Zusatz-Dienste) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
@@ -91,6 +91,10 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
 - **Tageswechsel (00:00 Uhr):** Der feste Mitternachts-Trigger (Zurücksetzen des
   Bewegungs-Tagesmerkers) wird in der Blueprint-Kopie durch das Event `bp_test_midnight` ersetzt,
   das der Fall selbst auslöst. Grenze wie beim Tick: der `time`-Trigger selbst ist nicht geprüft.
+- **Wochentag (Uhrzeit an freien Tagen):** `now().weekday()` liest in der Blueprint-Kopie zuerst den
+  Test-Zustand `sensor.bptest_weekday` (0 = Montag … 6 = Sonntag), sonst gilt der echte Wochentag. Weil
+  das für alle Automationen der Testinstanz gilt, laufen die Fälle mit festem Wochentag seriell und setzen
+  den Zustand danach zurück. Der Arbeitstag-Sensor ist dagegen ein gewöhnlicher Test-Zustand je Rig.
 - Eine kontrollierte Uhr (z. B. libfaketime im Container) wurde nicht ausprobiert: Sie müsste in das
   Image nachinstalliert werden, und ein Zeitsprung auf der Monotonic-Uhr des asyncio-Loops gilt als
   heikel. Der Test kommt ohne aus.
