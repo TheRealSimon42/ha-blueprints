@@ -296,12 +296,18 @@ Bei Minusgraden frieren Rollladenpanzer gern am Fensterbrett oder in den
 Führungsschienen fest; fährt der Motor dann auf Anschlag, reißen Gurt oder Lamellen.
 Sobald ein Außentemperatur-Sensor im Frostschutz-Abschnitt gesetzt ist (es darf
 derselbe sein wie beim Sonnenschutz), werden bei Temperaturen auf/unter der Schwelle
-**alle automatischen Aufwärts-Fahrten** — Morgens-Öffnen, das Hochfahren beim Lüften,
-Sonnenheizen und sogar die Sturm-Öffnung — auf die eingestellte Maximal-Position
+**automatische Aufwärtsfahrten** am Morgen, beim Lüften, am Ende der Beschattung,
+beim Sonnenheizen und bei Sturm auf die eingestellte Maximal-Position
 (Standard 90 %) begrenzt. Die letzten Prozent, die den festgefrorenen Panzer
 abreißen würden, entfallen. Schließen ist immer uneingeschränkt erlaubt; eine
 Hysterese braucht es nicht, weil nur einzelne Fahrten begrenzt werden und nichts
 zyklisch nachregelt.
+
+**Am Ende der Beschattung** begrenzt der Frostschutz nur das Öffnen. Bei einer
+Grenze von 90 % und einer Zielposition von 100 % öffnet ein Rollladen von 30 %
+auf 90 %. Steht er schon bei 95 %, bleibt er dort. Eine gewünschte Fahrt von
+100 % auf 95 % endet bei 95 %. Fehlt die Positionsmeldung, entfällt bei Frost
+die Fahrt zu einem Ziel oberhalb der Grenze.
 
 ### Sichtfeld und Geometrie
 
