@@ -982,6 +982,63 @@ def case_shading_start_and_end_by_temperature(t: Ctx) -> None:
     t.expect_state(t.shade, "off")
 
 
+def _end_shading_in_frost(t: Ctx, start: int, end: int, limit: int = 90) -> None:
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "20")  # unter der Abschaltschwelle der Beschattung
+    t.virtual(t.frost, "0")  # genau auf der Frost-Schwelle
+    t.set_cover(start)
+    t.turn_on(t.shade)
+    t.install(**_shading_inputs(t, frost_temp_sensor=t.frost, frost_max_position=limit, shading_end_position=end))
+    t.tick()
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_end_frost_caps_opening(t: Ctx) -> None:
+    """Frostschutz begrenzt das Öffnen am Beschattungs-Ende auf die eingestellte Grenze."""
+    _end_shading_in_frost(t, start=30, end=100, limit=85)
+    t.expect_position(85)
+
+
+@case(ticks=True)
+def case_shading_end_frost_keeps_lower_target(t: Ctx) -> None:
+    """Eine niedrigere Zielposition bleibt auch bei Frost erhalten."""
+    _end_shading_in_frost(t, start=30, end=80)
+    t.expect_position(80)
+
+
+@case(ticks=True)
+def case_shading_end_frost_never_reverses(t: Ctx) -> None:
+    """Ein schon weiter geöffneter Rollladen fährt wegen der Frostgrenze nicht herunter."""
+    mark = t.now_marker()
+    _end_shading_in_frost(t, start=95, end=100)
+    t.expect_stays(95)
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+
+
+@case(ticks=True)
+def case_shading_end_frost_without_position(t: Ctx) -> None:
+    """Ohne Positionsmeldung löst die Frostgrenze beim Beschattungs-Ende keine blinde Fahrt aus."""
+    cover = "cover.virtual_%d" % t.idx
+    t.virtual(cover, "open", {})
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "20")
+    t.virtual(t.frost, "-5")
+    t.turn_on(t.shade)
+    t.install(**_shading_inputs(t, cover=cover, frost_temp_sensor=t.frost))
+    mark = t.now_marker()
+    t.tick()
+    t.expect_state(t.shade, "off", hold=2)
+    _expect_calls(t, t.ha.cover_calls_since(mark, cover), [])
+
+
+@case(ticks=True)
+def case_shading_end_frost_preserves_descent(t: Ctx) -> None:
+    """Eine gewollte Abwärtsfahrt endet am eingestellten Ziel, auch oberhalb der Frostgrenze."""
+    _end_shading_in_frost(t, start=100, end=95)
+    t.expect_position(95)
+
+
 @case(ticks=True)
 def case_shading_ends_when_sun_leaves(t: Ctx) -> None:
     """Doku: die Beschattung endet, wenn die Sonne das Sichtfeld verlässt; Position nach Beschattung (hier 60 %)."""
@@ -2018,8 +2075,8 @@ MUTATIONS: Dict[str, tuple] = {
     "restore-ignores-night": ('- "{{ night_mode_on_now }}"', '- "{{ false }}"'),
     # Position nach der Beschattung ignorieren
     "shading-end-position": (
-        "                      position: !input shading_end_position",
-        "                      position: 0",
+        'position: "{{ shading_end_target }}"',
+        "position: 0",
     ),
     # Frostschutz beim Fenster-Öffnen abschalten
     "frost-ignored-on-window": (

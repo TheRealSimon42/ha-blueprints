@@ -689,7 +689,10 @@ blueprint:
               unit_of_measurement: "%"
         shading_end_position:
           name: Position nach der Beschattung
-          description: Position, auf die nach Ende der Beschattung gefahren wird.
+          description: >
+            Position, auf die nach Ende der Beschattung gefahren wird.
+            Beim Öffnen gilt die Frostgrenze. Steht der Rollladen schon
+            weiter offen, fährt er wegen der Grenze nicht herunter.
           default: 100
           visible:
             field: shading_enabled
@@ -1336,10 +1339,11 @@ blueprint:
       description: >
         Bei Frost frieren Rollladenpanzer gern im Kasten oder an der
         Führungsschiene fest — fährt der Motor dann auf Anschlag, können Gurt
-        oder Lamellen reißen. Der Frostschutz begrenzt deshalb alle
-        automatischen AUFWÄRTS-Fahrten (morgens, Lüften, Sonnenheizen, Sturm)
-        auf eine schonende Maximal-Position, solange es friert. Schließen ist
-        immer erlaubt. Aktiv, sobald ein Temperatursensor ausgewählt ist.
+        oder Lamellen reißen. Der Frostschutz begrenzt deshalb das Öffnen
+        am Morgen, beim Lüften, am Ende der Beschattung, beim Sonnenheizen
+        und bei Sturm auf eine Maximal-Position, solange es friert.
+        Schließen ist immer erlaubt. Aktiv, sobald ein Temperatursensor
+        ausgewählt ist.
       icon: mdi:snowflake-thermometer
       collapsed: true
       input:
@@ -2884,11 +2888,30 @@ actions:
                   - action: input_boolean.turn_off
                     target:
                       entity_id: "{{ shading_status_helper }}"
-                  - action: cover.set_cover_position
-                    target:
-                      entity_id: !input cover
-                    data:
-                      position: !input shading_end_position
+                  # Nur das Öffnen begrenzen. Ein bloßes Minimum würde einen
+                  # schon weiter geöffneten Rollladen zur Frostgrenze absenken.
+                  - variables:
+                      current_position: "{{ state_attr(cover_entity, 'current_position') | int(-1) }}"
+                      shading_end_target: >-
+                        {% set goal = shading_end_position | int(100) %}
+                        {% set limit = frost_max_position | int(100) %}
+                        {% if not frost_active or goal <= limit or current_position > goal %}
+                          {{ goal }}
+                        {% elif 0 <= current_position < limit %}
+                          {{ limit }}
+                        {% else %}
+                          {{ none }}
+                        {% endif %}
+                  - if:
+                      - >-
+                        {{ not frost_active
+                           or (shading_end_target is number and shading_end_target != current_position) }}
+                    then:
+                      - action: cover.set_cover_position
+                        target:
+                          entity_id: !input cover
+                        data:
+                          position: "{{ shading_end_target }}"
                   # Wie beim Morgens-Öffnen: Endet die Beschattung während des Lüftens,
                   # ist die gemerkte Ausgangsposition veraltet — sonst holt das
                   # Zurückfahren nach dem Schließen die alte Beschattungs-Position zurück
