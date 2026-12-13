@@ -359,11 +359,19 @@ Aufsetz-Punkt — die Lamellen bleiben immer offen.
 
 ### Freigabe-Entität: PV, Helligkeit & Co. an die Beschattung koppeln
 
-Die Beschattung rechnet bewusst nur mit Sonnenstand, Temperatur und (optional)
-Wetterlage. Für alles darüber hinaus gibt es die **Freigabe-Entität**: Ist dort eine
-Entität gesetzt, beschattet die Automation nur, solange diese "on" ist — und beendet
-eine laufende Beschattung, wenn sie mindestens 10 Minuten stabil "off" ist. Damit
-lässt sich jede eigene Bedingung anbinden, ohne dass das Blueprint sie kennen muss.
+Mit der **Freigabe-Entität** kannst du eine zusätzliche Bedingung für die
+Beschattung wählen. Die Automatik startet und führt den Rollladen nur nach,
+wenn die Entität "on" ist. Steht sie länger als 10 Minuten durchgehend auf "off",
+endet die Beschattung bei der nächsten Prüfung (alle 5 Minuten).
+
+Für unterschiedliche Zeiten je Wochentag kannst du einen **Zeitplan-Helfer**
+(`schedule`) direkt auswählen. Lege zum Beispiel für Montag bis Freitag jeweils
+einen Block von 9 bis 17 Uhr an. Innerhalb der Blöcke darf die Beschattung starten,
+sofern auch die übrigen Bedingungen erfüllt sind. Am Blockende gilt die gleiche
+Wartezeit wie bei anderen Freigaben. Soll die Beschattung jeden Tag zur gleichen
+Zeit ohne diese Wartezeit enden, nutze das [Zeitfenster](#zeitfenster-für-die-beschattung).
+
+Für PV-Leistung oder Helligkeit kannst du einen Binärsensor auswählen.
 Zwei Beispiele als Template-Binärsensor in der `configuration.yaml`:
 
 ```yaml

@@ -1202,6 +1202,45 @@ def case_shading_enable_entity_blocks(t: Ctx) -> None:
     t.expect_state(t.shade, "off")
 
 
+@case(ticks=True)
+def case_shading_schedule_enable(t: Ctx) -> None:
+    """Ein Zeitplan ist als Freigabe wählbar, erlaubt den Start nur im Block und beendet nicht sofort."""
+    # Die Automations-API allein prüft den Auswahlfilter im Editor nicht.
+    blueprints = t.ha.ws.call({"type": "blueprint/list", "domain": "automation"})
+    inputs = blueprints["bptest/cover.yaml"]["metadata"]["input"]["shading_section"]["input"]
+    filters = inputs["shading_enable_entity"]["selector"]["entity"]["filter"]
+    if not any("schedule" in item["domain"] for item in filters):
+        raise CaseFailure("Zeitplan fehlt im Freigabe-Selektor: %r" % filters)
+
+    # Echten Helfer umkonfigurieren statt die Uhr vorzustellen oder seinen Zustand zu überschreiben.
+    helper = t.ha.ws.call({"type": "schedule/create", "name": "BP Shading"})
+    schedule = "schedule." + helper["id"]
+    update = {"type": "schedule/update", "schedule_id": helper["id"], "name": helper["name"]}
+    days = "monday tuesday wednesday thursday friday saturday sunday".split()
+    t.expect_state(schedule, "off")
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, shading_enable_entity=schedule))
+    t.tick()
+    t.expect_stays(100)
+    t.expect_state(t.shade, "off")
+
+    block = [{"from": "00:00:00", "to": "24:00:00"}]
+    t.ha.ws.call({**update, **{day: block for day in days}})
+    t.expect_state(schedule, "on")
+    t.tick()
+    target = shading_target(*SUN_PHASES[1])
+    t.expect_position(target, tol=1, timeout=30)
+    t.expect_state(t.shade, "on")
+
+    t.ha.ws.call({**update, **{day: [] for day in days}})
+    t.expect_state(schedule, "off")
+    t.tick()  # weniger als 10 Minuten stabil aus
+    t.expect_position(target, tol=1)
+    t.expect_state(t.shade, "on")
+
+
 # ---- Zeitfenster der Beschattung -------------------------------------------------------------------------
 # Die Uhrzeiten liegen relativ zur aktuellen HA-Uhrzeit: "jetzt - 1 h bis jetzt + 1 h" enthält jetzt immer,
 # "jetzt + 1 h bis jetzt + 2 h" und "jetzt + 1 h bis jetzt - 1 h" nie - auch über Mitternacht.

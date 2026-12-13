@@ -543,8 +543,10 @@ blueprint:
             Haken für eigene Zusatzbedingungen: PV-Überschuss, Helligkeit
             (Lux-Schwelle), Anwesenheit auf der Terrasse, Raumtemperatur …
             einfach als Template-Binärsensor oder Helfer abbilden und hier
-            auswählen (Beispiele in der Doku). Geht die Entität während
-            laufender Beschattung stabil auf "aus", endet die Beschattung.
+            auswählen (Beispiele in der Doku). Mit einem Zeitplan-Helfer
+            kannst du die Beschattung z. B. nur werktags freigeben.
+            Steht die Freigabe länger als 10 Minuten auf "aus", endet
+            die Beschattung bei der nächsten Prüfung (alle 5 Minuten).
             Leer lassen = Beschattung ohne Zusatzbedingung. Bei "unavailable"
             startet keine neue Beschattung; eine laufende bleibt bestehen.
           default: []
@@ -556,6 +558,7 @@ blueprint:
               filter:
                 - domain: input_boolean
                 - domain: binary_sensor
+                - domain: schedule
         shading_time_from:
           name: Beschattung frühestens ab
           description: >
