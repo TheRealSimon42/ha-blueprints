@@ -184,6 +184,9 @@ blueprint:
             NICHT automatisch zur Uhrzeit, sondern erst bei der ersten Bewegung
             im Raum — frühestens zur eingestellten Uhrzeit bzw. nach
             Sonnenaufgang und nur solange der Rollladen noch geschlossen ist.
+            Bleibt der Bewegungs-/Präsenzsensor über den Freigabezeitpunkt hinaus
+            auf "an", wird sein Zustand auch beim Erreichen der morgendlichen
+            Freigabezeit und nach einem Home-Assistant-Neustart ausgewertet.
             Wird der Raum den ganzen Tag nicht betreten, bleibt er unten.
             Leer lassen für normales zeitgesteuertes Öffnen.
           default: []
@@ -204,19 +207,25 @@ blueprint:
           name: Status-Helfer für Bewegungs-Öffnen (optional)
           description: >
             Nur zusammen mit "Morgens nur bei Bewegung öffnen": Ein eigener
-            input_boolean-Helfer NUR für dieses Fenster, der sich merkt, dass der
-            Rollladen heute schon einmal durch Bewegung geöffnet wurde. Danach
-            öffnet eine weitere Bewegung am selben Tag nicht mehr, z.B. wenn der
-            Rollladen tagsüber zum Filmeschauen von Hand wieder geschlossen wurde.
-            Die Automation setzt den Helfer um 00:00 Uhr zurück. Ohne Helfer öffnet
-            der Rollladen nach dem Schließen von Hand bei der nächsten Bewegung erneut.
+            Helfer NUR für dieses Fenster, der sich merkt, dass der Rollladen
+            heute schon einmal durch Bewegung geöffnet wurde. Danach öffnet eine
+            weitere Bewegung am selben Tag nicht mehr, z.B. wenn der Rollladen
+            tagsüber zum Filmeschauen von Hand wieder geschlossen wurde.
+            Empfohlen ist ein input_text-Helfer (speichert das Datum YYYY-MM-DD
+            wirklich neustartsicher). Ein input_boolean funktioniert ebenfalls und wird bei
+            Sonnenuntergang, Nachtmodus, Mitternacht sowie bei einem HA-Neustart
+            außerhalb des Tagesfensters zurückgesetzt. Ohne Helfer öffnet der
+            Rollladen nach dem Schließen von Hand bei der nächsten Bewegung
+            erneut.
           default: []
           visible:
             field: morning_enabled
             value: true
           selector:
             entity:
-              domain: input_boolean
+              filter:
+                - domain: input_text
+                - domain: input_boolean
         morning_position:
           name: Zielposition für morgens
           description: >
@@ -1588,9 +1597,16 @@ variables:
   morning_motion_sensor: !input morning_motion_sensor
   morning_motion_status_helper: !input morning_motion_status_helper
   morning_motion_done: >-
-    {{ morning_motion_status_helper is string
-       and morning_motion_status_helper | length > 0
-       and is_state(morning_motion_status_helper, 'on') }}
+    {% if morning_motion_status_helper is string and morning_motion_status_helper | length > 0 %}
+      {% if morning_motion_status_helper.startswith('input_text.') %}
+        {{ states(morning_motion_status_helper) == now().strftime('%Y-%m-%d') }}
+      {% else %}
+        {{ is_state(morning_motion_status_helper, 'on')
+           and (states[morning_motion_status_helper].last_changed | as_local).date() == now().date() }}
+      {% endif %}
+    {% else %}
+      {{ false }}
+    {% endif %}
   morning_position: !input morning_position
   morning_soft_duration: !input morning_soft_duration
   morning_random_delay: !input morning_random_delay
@@ -1827,9 +1843,19 @@ triggers:
     to: "on"
     id: morning_motion
     enabled: !input morning_enabled
+  - trigger: state
+    entity_id: sun.sun
+    from: "above_horizon"
+    to: "below_horizon"
+    id: morning_motion_sunset
+    enabled: !input morning_enabled
   - trigger: time
     at: "00:00:00"
-    id: morning_motion_reset
+    id: morning_motion_midnight
+    enabled: !input morning_enabled
+  - trigger: homeassistant
+    event: start
+    id: morning_motion_ha_start
     enabled: !input morning_enabled
   - trigger: state
     entity_id: !input window_sensor
@@ -1978,11 +2004,13 @@ actions:
   # und schaltet keine Lichter. Durch dürfen nur die Notfall-Trigger selbst und
   # die Fenster-Benachrichtigungen samt Zusatz-Diensten und Abräumen (bewegen nichts; das
   # Nacht-Nachholen im Abräum-Zweig prüft den Notfall selbst) sowie das
-  # Zurücksetzen des Bewegungs-Tagesmerkers um 00:00 Uhr (bewegt nichts)
+  # Tagesmerker bei Sonnenuntergang/HA-Start zurücksetzen. Beim HA-Start darf
+  # eine Bewegung nur nach erfolgreichem Gate ohne Notfall und ohne Pause öffnen.
   - condition: >-
       {{ trigger.id | default('') in ['emergency_open', 'emergency_ended', 'window_open_long',
-                                      'window_tilted_long', 'window_closed', 'morning_motion_reset',
-                                      'notify_extra_target']
+                                      'window_tilted_long', 'window_closed',
+                                      'morning_motion_sunset', 'morning_motion_midnight',
+                                      'morning_motion_ha_start', 'notify_extra_target']
          or not emergency_active }}
   # Keine Leerfahrten: Manche Aktoren (z.B. Shelly 2PM) schalten den Motor auch
   # dann ein, wenn der Rollladen schon in der Endlage steht. Die Auf-/Zu-Befehle
@@ -1990,14 +2018,18 @@ actions:
   # wird trotzdem, wenn der Rollladen gerade läuft (die Position hinkt dann nach)
   # oder seine Stellung nur annimmt (assumed_state) bzw. gar nicht meldet.
   # Notfall, Sturmschutz und der Notification-Knopf fahren immer
-  # Pausier-Helfer: hält die AUTOMATIK an, mit fünf Ausnahmen — Notfall-Öffnen
+  # Pausier-Helfer: hält die AUTOMATIK an, mit sechs Ausnahmen — Notfall-Öffnen
   # (Sicherheit geht vor), Sturmschutz (Hardware-Schutz geht vor),
   # Benachrichtigungs-Aufräumen (bewegt nichts), der Notification-Knopf
-  # (ein bewusster Nutzer-Befehl, wie der Wandtaster) und das Zurücksetzen des
-  # Bewegungs-Tagesmerkers um 00:00 Uhr (bewegt nichts). Das Notfall-ENDE bleibt
-  # pausiert: den Nachtmodus holt dann das Pause-Ende nach
+  # (ein bewusster Nutzer-Befehl, wie der Wandtaster) und das Tagesmerker-Handling
+  # bei Sonnenuntergang/HA-Start. Eine HA-Start-Fahrt prüft Notfall und Pause separat.
+  # Das Notfall-ENDE
+  # bleibt pausiert: den Nachtmodus holt dann das Pause-Ende nach
   - condition: >-
-      {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed', 'close_shutter_action', 'morning_motion_reset']
+      {{ trigger.id | default('') in ['emergency_open', 'storm_detected', 'window_closed',
+                                      'close_shutter_action',
+                                      'morning_motion_sunset', 'morning_motion_midnight',
+                                      'morning_motion_ha_start']
          or not pause_active }}
   - choose:
       # --- NOTFALL-ÖFFNEN (Rauchmelder) ---
@@ -2110,6 +2142,7 @@ actions:
               - morning_open_latest
               - morning_open_night_end
               - morning_motion
+              - morning_motion_ha_start
           # "Später von beiden" im Sonnenaufgangs-Modus: sun_gate = der effektive
           # Sonnen-Zeitpunkt (Sonnenaufgang + Offset!) ist erreicht — bewusst
           # nicht bloß above_horizon, sonst öffnet bei negativem Offset an Tagen,
@@ -2190,9 +2223,9 @@ actions:
           # und nur solange der Rollladen noch (nacht-)geschlossen ist —
           # ein tagsüber bewusst geschlossener Rollladen bleibt sonst nicht zu.
           - >-
-            {% if trigger.id == 'morning_motion' %}
-              {# Einmaliges Bewegungs-Öffnen durch Sperre über Tages-Merker #}
-              {{ morning_motion_sensor is string
+            {% set motion_ready =
+                 morning_motion_sensor is string
+                 and is_state(morning_motion_sensor, 'on')
                  and not morning_motion_done
                  and is_state('sun.sun', 'above_horizon')
                  and (not (morning_time_today is string
@@ -2206,16 +2239,32 @@ actions:
                       or (state_attr(cover_entity, 'current_position') is not none
                           and state_attr(cover_entity, 'current_position') | int(101)
                               <= [night_position | int(0), tilted_position | int(0),
-                                  night_ventilation_position | int(0), 10] | max)) }}
+                                  night_ventilation_position | int(0), 10] | max)) -%}
+            {% if trigger.id in ['morning_motion', 'morning_motion_ha_start'] %}
+              {# Auch beim HA-Start den aktuellen Sensorzustand berücksichtigen.
+                 Notfall und Pausier-Helfer dürfen dabei keine Fahrt auslösen. #}
+              {{ motion_ready and (trigger.id != 'morning_motion_ha_start'
+                                   or (not emergency_active and not pause_active)) }}
+            {% elif trigger.id in ['morning_open', 'morning_open_weekend', 'morning_open_sun',
+                                   'morning_open_latest', 'morning_open_night_end'] %}
+              {# Sensor blieb schon vor der Freigabezeit auf 'on': jetzt nachholen #}
+              {{ motion_ready if morning_motion_sensor is string else true }}
             {% else %}
               {{ morning_motion_sensor is not string }}
             {% endif %}
         sequence:
+          - variables:
+              morning_motion_opening: >-
+                {{ morning_motion_sensor is string
+                   and trigger.id in ['morning_motion', 'morning_motion_ha_start',
+                                      'morning_open', 'morning_open_weekend',
+                                      'morning_open_sun', 'morning_open_latest',
+                                      'morning_open_night_end'] }}
           # Zufallsversatz (Anwesenheitssimulation): 0 bis X Minuten später öffnen,
           # nie früher. Bei 0 entfällt der Schritt komplett (bisheriges Verhalten).
           # Nicht bei Bewegung: Wer den Raum betritt, erwartet sofortiges Öffnen
           - if:
-              - "{{ morning_random_delay | int(0) > 0 and trigger.id != 'morning_motion' }}"
+              - "{{ morning_random_delay | int(0) > 0 and not morning_motion_opening }}"
             then:
               - variables:
                   delay_started: "{{ as_timestamp(now()) }}"
@@ -2269,6 +2318,52 @@ actions:
                   {{ morning_position | int(100) }}
                 {% endif %}
           - condition: "{{ not storm_enabled or (wind_now | float(0)) < wind_speed_threshold }}"
+          # Parallele Läufe unmittelbar vor den Aktionen nochmals gegen den
+          # aktuellen Tagesmerker prüfen. Ein zweiter Lauf, der nach dem ersten
+          # startet, darf einen bereits heute gesetzten Merker nicht umgehen.
+          - condition: >-
+              {{ not morning_motion_opening
+                 or not (morning_motion_status_helper is string
+                         and morning_motion_status_helper | length > 0
+                         and ((morning_motion_status_helper.startswith('input_text.')
+                               and states(morning_motion_status_helper) == now().strftime('%Y-%m-%d'))
+                              or (morning_motion_status_helper.startswith('input_boolean.')
+                                  and is_state(morning_motion_status_helper, 'on')
+                                  and (states[morning_motion_status_helper].last_changed | as_local).date() == now().date()))) }}
+          # Tagesmerker direkt nach den Gates setzen, bevor weitere Service-Aufrufe
+          # laufen. So sehen nachfolgende parallele Bewegungs-Läufe den Tagesstatus
+          # möglichst früh. Bei input_text wird das lokale Datum (YYYY-MM-DD)
+          # geschrieben; bei input_boolean wird ein alter ON-Status vorher erneuert.
+          - if:
+              - "{{ morning_motion_opening }}"
+              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 }}"
+              - >-
+                {{ state_attr(cover_entity, 'current_position') is none
+                   or state_attr(cover_entity, 'current_position') | int(101) < morning_target | int(100) }}
+            then:
+              - choose:
+                  - conditions:
+                      - "{{ morning_motion_status_helper.startswith('input_text.') }}"
+                    sequence:
+                      - action: input_text.set_value
+                        target:
+                          entity_id: "{{ morning_motion_status_helper }}"
+                        data:
+                          value: "{{ now().strftime('%Y-%m-%d') }}"
+                  - conditions:
+                      - "{{ morning_motion_status_helper.startswith('input_boolean.') }}"
+                    sequence:
+                      - if:
+                          - "{{ is_state(morning_motion_status_helper, 'on') }}"
+                          - >-
+                            {{ (states[morning_motion_status_helper].last_changed | as_local).date() < now().date() }}
+                        then:
+                          - action: input_boolean.turn_off
+                            target:
+                              entity_id: "{{ morning_motion_status_helper }}"
+                      - action: input_boolean.turn_on
+                        target:
+                          entity_id: "{{ morning_motion_status_helper }}"
           # Ein Lüftungs-Snapshot aus der Nacht ist ab jetzt veraltet: Ohne
           # diese Bereinigung würde das Fenster-Zurückfahren den Rollladen
           # nach dem Schließen wieder auf die alte Nacht-Position ziehen.
@@ -2292,7 +2387,7 @@ actions:
               # (Rollladen noch fast zu) einen zweiten Weck-Lauf starten
               - conditions:
                   - "{{ morning_soft_duration | int(0) > 0 }}"
-                  - "{{ trigger.id != 'morning_motion' }}"
+                  - "{{ not morning_motion_opening }}"
                   - "{{ state_attr(cover_entity, 'current_position') is not none }}"
                   - "{{ state_attr(cover_entity, 'current_position') | int(101) < morning_target | int(100) }}"
                 sequence:
@@ -2416,27 +2511,54 @@ actions:
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ shading_status_helper }}"
-          # morning_motion_status_helper setzen, sobald durch Bewegung geöffnet wurde (nur bei gesetztem Helfer).
-          - if:
-              - "{{ trigger.id == 'morning_motion' }}"
-              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 }}"
-            then:
-              - action: input_boolean.turn_on
-                target:
-                  entity_id: "{{ morning_motion_status_helper }}"
-
-      # --- MORGENS-BEWEGUNG: STATUS-HELFER ZURÜCKSETZEN (00:00 UHR) ---
+      # --- MORGENS-BEWEGUNG: STATUS-HELFER ZURÜCKSETZEN (SONNENUNTERGANG / MITTERNACHT / HA-START) ---
       - conditions:
           - condition: trigger
-            id: morning_motion_reset
+            id:
+              - morning_motion_sunset
+              - morning_motion_midnight
+              - morning_motion_ha_start
         sequence:
-          # Optionalen input_boolean-Helfer zurücksetzen, falls gesetzt und aktiv
+          # Bei Sonnenuntergang und um Mitternacht immer zurücksetzen.
+          # Beim HA-Start: input_text prüft das gespeicherte Datum direkt (echt
+          # neustartsicher); zusätzlich wird außerhalb des morgendlichen
+          # Bewegungsfensters (Nacht, Sonne unter Horizont oder vor der
+          # Freigabezeit) für beide Helfertypen zurückgesetzt.
+          - variables:
+              outside_motion_window: >-
+                {{ is_state('sun.sun', 'below_horizon')
+                   or night_mode_on
+                   or (morning_time_today is string
+                       and has_value(morning_time_today)
+                       and state_attr(morning_time_today, 'has_time')
+                       and now() < today_at(states(morning_time_today).split(' ')[-1])) }}
           - if:
-              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 and is_state(morning_motion_status_helper, 'on') }}"
+              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 }}"
             then:
-              - action: input_boolean.turn_off
-                target:
-                  entity_id: "{{ morning_motion_status_helper }}"
+              - choose:
+                  - conditions:
+                      - "{{ morning_motion_status_helper.startswith('input_text.') }}"
+                      - "{{ has_value(morning_motion_status_helper) and states(morning_motion_status_helper) | length > 0 }}"
+                      - >-
+                        {{ trigger.id in ['morning_motion_sunset', 'morning_motion_midnight']
+                           or states(morning_motion_status_helper) != now().strftime('%Y-%m-%d')
+                           or outside_motion_window }}
+                    sequence:
+                      - action: input_text.set_value
+                        target:
+                          entity_id: "{{ morning_motion_status_helper }}"
+                        data:
+                          value: ""
+                  - conditions:
+                      - "{{ morning_motion_status_helper.startswith('input_boolean.') }}"
+                      - "{{ is_state(morning_motion_status_helper, 'on') }}"
+                      - >-
+                        {{ trigger.id in ['morning_motion_sunset', 'morning_motion_midnight']
+                           or outside_motion_window }}
+                    sequence:
+                      - action: input_boolean.turn_off
+                        target:
+                          entity_id: "{{ morning_motion_status_helper }}"
 
       # --- NACHTMODUS ---
       - conditions:
@@ -2503,6 +2625,27 @@ actions:
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ solar_heating_status_helper }}"
+          # Bewegungs-Tagesmerker beim abendlichen Schließen bereits zurücksetzen
+          - if:
+              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 }}"
+            then:
+              - choose:
+                  - conditions:
+                      - "{{ morning_motion_status_helper.startswith('input_text.') }}"
+                      - "{{ has_value(morning_motion_status_helper) and states(morning_motion_status_helper) | length > 0 }}"
+                    sequence:
+                      - action: input_text.set_value
+                        target:
+                          entity_id: "{{ morning_motion_status_helper }}"
+                        data:
+                          value: ""
+                  - conditions:
+                      - "{{ morning_motion_status_helper.startswith('input_boolean.') }}"
+                      - "{{ is_state(morning_motion_status_helper, 'on') }}"
+                    sequence:
+                      - action: input_boolean.turn_off
+                        target:
+                          entity_id: "{{ morning_motion_status_helper }}"
           - choose:
               - conditions:
                   - >-

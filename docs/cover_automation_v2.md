@@ -128,10 +128,13 @@ morgens nicht automatisch, sondern erst bei der ersten Bewegung im Raum — frü
 zur Uhrzeit-Untergrenze, nur tagsüber, nicht bei aktivem Nachtmodus und nur, solange
 der Rollladen noch (nacht-)geschlossen ist. Wird der Raum den ganzen Tag nicht
 betreten, bleibt der Rollladen unten und auch die Abend-Fahrt entfällt (er ist ja
-schon zu). Mit einem eigenen `input_boolean` als **"Status-Helfer für
-Bewegungs-Öffnen"** öffnet die Bewegung nur einmal am Tag: Wird der Rollladen danach
-von Hand wieder geschlossen (z. B. zum Filmeschauen), bleibt er bei der nächsten
-Bewegung zu. Die Automation setzt den Helfer um 00:00 Uhr zurück.
+schon zu). Mit einem eigenen `input_text` als **"Status-Helfer für
+Bewegungs-Öffnen"** öffnet die Bewegung nur einmal am Tag (es wird das Datum der
+Bewegungsöffnung eingetragen). Wahlweise kann auch ein `input_boolean` verwendet
+werden. Die Automation setzt den Helfer bei Sonnenuntergang, Nachtmodus, Mitternacht
+sowie bei einem HA-Neustart außerhalb des Tagesfensters zurück. Wird der 
+Rollladen danach von Hand wieder geschlossen (z. B. zum Filmeschauen), bleibt er bei
+der nächsten Bewegung zu. 
 
 ### Abweichende Uhrzeit an freien Tagen (Wochenende, Feiertage, Ferien)
 
