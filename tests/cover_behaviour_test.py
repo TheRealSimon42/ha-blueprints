@@ -141,6 +141,7 @@ class Ctx:
         self.pause = "input_boolean.pause_%d" % i
         self.motion = "binary_sensor.motion_%d" % i
         self.motion_done = "input_boolean.motion_done_%d" % i
+        self.motion_done_text = "input_text.motion_done_text_%d" % i
         self.auto_id = "bptest_%s" % name
         self.auto_entity = "automation.t_%s" % name
         self.t0 = time.monotonic()
@@ -148,20 +149,28 @@ class Ctx:
 
     # -- Aufbau ------------------------------------------------------------------
     def install(self, **inputs) -> None:
+        if self.installed:
+            self.cleanup()
         data = {"cover": self.cover}
         data.update(inputs)
         self.ha.install_automation(self.auto_id, "t_%s" % self.name, data)
         self.installed = True
-        state = self.ha.state(self.auto_entity)
-        if state != "on":
-            raise CaseFailure(
-                "Automation wurde nicht aktiv (Zustand %r). Blueprint ungültig oder Eingaben abgelehnt?" % state
-            )
+        end = time.time() + 5
+        while True:
+            state = self.ha.state(self.auto_entity)
+            if state == "on":
+                break
+            if time.time() >= end:
+                raise CaseFailure(
+                    "Automation wurde nicht aktiv (Zustand %r). Blueprint ungültig oder Eingaben abgelehnt?" % state
+                )
+            time.sleep(0.2)
         self.t0 = time.monotonic()
 
     def cleanup(self) -> None:
         if self.installed:
-            self.ha.remove_automation(self.auto_id)
+            self.ha.remove_automation(self.auto_id, self.auto_entity)
+            self.installed = False
 
     def set_cover(self, position: int) -> None:
         self.ha.service("input_number", "set_value", {"entity_id": self.pos_helper, "value": position})
@@ -175,6 +184,15 @@ class Ctx:
 
     def turn_off(self, entity_id: str) -> None:
         self.ha.service("homeassistant", "turn_off", {"entity_id": entity_id})
+
+    def set_text(self, entity_id: str, value: str) -> None:
+        self.ha.service("input_text", "set_value", {"entity_id": entity_id, "value": value})
+        self._wait(lambda: self.ha.state(entity_id) == value, 5, "%s = %r" % (entity_id, value))
+
+    def today_str(self, offset_days: int = 0) -> str:
+        return self.ha.template(
+            "{{ (now() + timedelta(days=%d)).strftime('%%Y-%%m-%%d') }}" % offset_days
+        ).strip()
 
     def wall_time(self, offset_seconds: int) -> str:
         return self.ha.template("{{ (now() + timedelta(seconds=%d)).strftime('%%H:%%M:%%S') }}" % offset_seconds).strip()
@@ -455,8 +473,9 @@ def case_frost_limits_morning(t: Ctx) -> None:
     t.avoid_midnight()
     t.virtual(t.frost, "-5")
     t.set_cover(0)
-    t.set_morning(8)
+    t.set_morning(-3600)
     t.install(morning_time=t.morning, frost_temp_sensor=t.frost)
+    t.set_morning(8)
     t.expect_position(90, timeout=25)
 
 
@@ -477,8 +496,9 @@ def case_morning_opens_at_time(t: Ctx) -> None:
     """Doku: Morgens öffnen fährt zur Uhrzeit des input_datetime-Helfers auf die Zielposition."""
     t.avoid_midnight()
     t.set_cover(0)
-    t.set_morning(12)
+    t.set_morning(-3600)
     t.install(morning_time=t.morning)
+    t.set_morning(12)
     t.expect_stays(0, 3)
     t.expect_position(100, timeout=30)
 
@@ -489,8 +509,9 @@ def case_morning_blocked_by_night(t: Ctx) -> None:
     t.avoid_midnight()
     t.set_cover(0)
     t.turn_on(t.night)
-    t.set_morning(6)
+    t.set_morning(-3600)
     t.install(morning_time=t.morning, night_mode_boolean=t.night)
+    t.set_morning(6)
     time.sleep(10)  # Uhrzeit ist 6 s nach Setzen erreicht
     t.expect_stays(0, 3)
 
@@ -701,11 +722,14 @@ def _weekend_run(t: Ctx, weekday: Optional[int], normal: int, weekend: Optional[
     if weekday is not None:
         set_weekday(t.ha, weekday)
     t.set_cover(0)
+    t.set_morning(-3600)
+    if weekend is not None:
+        t.set_morning(-3600, t.morning_we)
+        inputs["morning_time_weekend"] = t.morning_we
+    t.install(morning_time=t.morning, **inputs)
     t.set_morning(normal)
     if weekend is not None:
         t.set_morning(weekend, t.morning_we)
-        inputs["morning_time_weekend"] = t.morning_we
-    t.install(morning_time=t.morning, **inputs)
 
 
 @case(serial=True)
@@ -792,8 +816,9 @@ def case_morning_soft_wakeup_in_steps(t: Ctx) -> None:
     """Doku (Sanftes Wecken): erster Schritt zur Weckzeit, die Zielposition erst nach Ablauf der Dauer."""
     t.avoid_midnight()
     t.set_cover(0)
-    t.set_morning(8)
+    t.set_morning(-3600)
     t.install(morning_time=t.morning, morning_soft_duration=1)
+    t.set_morning(8)
     t.expect_position(50, timeout=30, hold=20)  # nicht in einem Zug auf 100
     t.expect_position(100, timeout=60)
 
@@ -803,8 +828,9 @@ def case_morning_soft_wakeup_stops_on_manual_move(t: Ctx) -> None:
     """Doku (Sanftes Wecken): wird der Rollladen zwischen zwei Schritten bewegt, wird der Rest nicht mehr gefahren."""
     t.avoid_midnight()
     t.set_cover(0)
-    t.set_morning(8)
+    t.set_morning(-3600)
     t.install(morning_time=t.morning, morning_soft_duration=1)
+    t.set_morning(8)
     t.expect_position(50, timeout=30, hold=2)
     t.set_cover(20)  # Wandtaster: wieder ein Stück herunter
     t.expect_stays(20, 70)  # der zweite Schritt (100 %) käme nach 60 s
@@ -840,8 +866,9 @@ def case_morning_motion_opens_only_on_motion(t: Ctx) -> None:
     t.avoid_midnight()
     t.virtual("binary_sensor.motion_%d" % t.idx, "off")
     t.set_cover(0)
-    t.set_morning(5)
+    t.set_morning(-3600)
     t.install(morning_time=t.morning, morning_motion_sensor="binary_sensor.motion_%d" % t.idx)
+    t.set_morning(5)
     time.sleep(9)  # Uhrzeit ist erreicht
     t.expect_stays(0, 3)
     t.virtual("binary_sensor.motion_%d" % t.idx, "on")
@@ -862,19 +889,489 @@ def _motion_open_then_close_by_hand(t: Ctx, **inputs) -> None:
     t.set_cover(0)  # tagsüber von Hand zu (z.B. Beamer)
 
 
-# serial: das Mitternachts-Event gilt für alle Automationen der Testinstanz
+def _expect_no_trace_errors(t: Ctx) -> None:
+    runs = t.ha.trace_report(t.auto_id)
+    if "FEHLER" in runs:
+        t._fail("Trace enthält Fehler:\n" + runs)
+
+
+def _set_sun_horizon(ha: HomeAssistant, state: str, elevation: float, azimuth: float) -> None:
+    ha.set_state(
+        "sun.sun", state,
+        {"elevation": elevation, "azimuth": azimuth, "next_rising": "2099-01-01T05:00:00+00:00",
+         "next_setting": "2099-01-01T20:00:00+00:00", "friendly_name": "Sun"},
+    )  # fmt: skip
+
+
+# serial: Mitternachts-Event und DATE_OFFSET_SENSOR gelten für alle Automationen der Testinstanz
 @case(serial=True)
 def case_morning_motion_once_per_day_with_helper(t: Ctx) -> None:
-    """Input-Beschreibung: mit Status-Helfer öffnet die Bewegung nur einmal am Tag; ab 00:00 Uhr wieder."""
-    _motion_open_then_close_by_hand(t, morning_motion_status_helper=t.motion_done)
-    t.virtual(t.motion, "on")  # zweite Bewegung am selben Tag
-    t.expect_stays(0, 5)
-    t.expect_state(t.motion_done, "on")
+    """input_boolean-Helfer: einmal pro Tag, veraltetes 'on' vom Vortag öffnet + erneuert off->on, Mitternacht resettet."""
+    try:
+        t.turn_off(t.motion_done)
+        _motion_open_then_close_by_hand(t, morning_motion_status_helper=t.motion_done)
+        t.expect_state(t.motion_done, "on")
+        t.virtual(t.motion, "on")  # zweite Bewegung am selben Tag
+        t.expect_stays(0, 5)
+        t.expect_state(t.motion_done, "on")
+        t.virtual(t.motion, "off")
+
+        # Tageswechsel OHNE Reset (z. B. HA war über Mitternacht aus):
+        # Helfer steht noch auf 'on', last_changed liegt aber vor dem simulierten Datum (+1 Tag)
+        set_date_offset(t.ha, 1)
+        mark = t.now_marker()
+        t.virtual(t.motion, "on")
+        t.expect_position(100)
+        t.expect_state(t.motion_done, "on")
+        transitions = t.ha.states_since(mark, t.motion_done)
+        if "off" not in transitions or transitions[-1] != "on":
+            t._fail("Veralteter input_boolean wurde nicht per off->on erneuert: %r" % (transitions,))
+
+        # Zurück auf echtes Datum: last_changed ist jetzt heute -> zweite Bewegung bleibt blockiert
+        set_date_offset(t.ha, None)
+        t.virtual(t.motion, "off")
+        t.set_cover(0)
+        t.virtual(t.motion, "on")
+        t.expect_stays(0, 5)
+        t.virtual(t.motion, "off")
+
+        # Regulärer Reset um 00:00 Uhr
+        t.ha.fire_event(MIDNIGHT_EVENT, {})
+        t.expect_state(t.motion_done, "off")
+        t.virtual(t.motion, "on")
+        t.expect_position(100)
+        t.expect_state(t.motion_done, "on")
+        _expect_no_trace_errors(t)
+    finally:
+        set_date_offset(t.ha, None)
+
+
+# serial: Mitternachts-Event und DATE_OFFSET_SENSOR gelten für alle Automationen der Testinstanz
+@case(serial=True)
+def case_morning_motion_once_per_day_with_helper_text(t: Ctx) -> None:
+    """input_text-Helfer: speichert YYYY-MM-DD, sperrt am selben Tag, öffnet am Folgetag ohne Reset und resettet um 00:00."""
+    try:
+        t.set_text(t.motion_done_text, "")
+        today = t.today_str()
+        _motion_open_then_close_by_hand(t, morning_motion_status_helper=t.motion_done_text)
+        t.expect_state(t.motion_done_text, today)
+
+        # Zweite Bewegung am selben Tag bleibt blockiert
+        t.virtual(t.motion, "on")
+        t.expect_stays(0, 5)
+        t.expect_state(t.motion_done_text, today)
+        t.virtual(t.motion, "off")
+
+        # Folgetag OHNE Reset: gespeichertes Datum ist gestern -> öffnet und schreibt neues Datum
+        set_date_offset(t.ha, 1)
+        tomorrow = t.today_str(1)
+        t.virtual(t.motion, "on")
+        t.expect_position(100)
+        t.expect_state(t.motion_done_text, tomorrow)
+
+        # Zweite Bewegung am Folgetag wird durch das neu geschriebene Datum wieder blockiert
+        t.virtual(t.motion, "off")
+        t.set_cover(0)
+        t.virtual(t.motion, "on")
+        t.expect_stays(0, 5)
+        t.virtual(t.motion, "off")
+
+        # Mitternachts-Reset leert input_text -> öffnet danach wieder
+        t.ha.fire_event(MIDNIGHT_EVENT, {})
+        t.expect_state(t.motion_done_text, "")
+        t.virtual(t.motion, "on")
+        t.expect_position(100)
+        t.expect_state(t.motion_done_text, tomorrow)
+        _expect_no_trace_errors(t)
+    finally:
+        set_date_offset(t.ha, None)
+
+
+# serial: verändert sun.sun und nutzt HA_START_EVENT
+@case(serial=True)
+def case_morning_motion_once_per_day_with_helper_bool_resets(t: Ctx) -> None:
+    """input_boolean-Helfer: Reset bei Nachtmodus, Sonnenuntergang (auch bei Pause) sowie HA-Start im/außerhalb Fenster."""
+
+    def body() -> None:
+        _avoid_midnight_within(t, 300)
+        set_sun(t.ha, *SUN_PHASES[0])
+        t.turn_off(t.motion_done)
+        t.turn_off(t.night)
+        t.turn_off(t.pause)
+        _motion_open_then_close_by_hand(
+            t, morning_motion_status_helper=t.motion_done, night_mode_boolean=t.night, pause_boolean=[t.pause]
+        )
+        t.expect_state(t.motion_done, "on")
+
+        # HA-Start INNERHALB des Bewegungsfensters: Merker bleibt 'on', Rollladen bleibt zu
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_stays(0, 3)
+        t.expect_state(t.motion_done, "on")
+
+        # Nachtmodus setzt Merker zurück
+        t.turn_on(t.night)
+        t.expect_state(t.motion_done, "off")
+
+        # HA-Start AUSSERHALB des Fensters (Nacht aktiv) setzt Merker auch während Pause zurück
+        t.turn_on(t.pause)
+        t.expect_state(t.pause, "on")
+        t.turn_on(t.motion_done)
+        t.expect_state(t.motion_done, "on")
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_state(t.motion_done, "off")
+        t.turn_off(t.night)
+        t.expect_state(t.night, "off")
+
+        # HA-Start vor Freigabezeit (outside_motion_window) setzt Merker zurück
+        t.set_morning(300)
+        t.turn_on(t.motion_done)
+        t.expect_state(t.motion_done, "on")
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_state(t.motion_done, "off")
+        t.set_morning(-60)
+
+        # Sonnenuntergang setzt Merker zurück — auch während aktiver Pause
+        t.turn_on(t.motion_done)
+        t.expect_state(t.motion_done, "on")
+        _set_sun_horizon(t.ha, "below_horizon", -5, 290)
+        t.expect_state(t.motion_done, "off")
+
+        # HA-Start bei Sonne unter Horizont setzt veralteten Merker ebenfalls zurück
+        t.turn_on(t.motion_done)
+        t.expect_state(t.motion_done, "on")
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_state(t.motion_done, "off")
+        _expect_no_trace_errors(t)
+
+    _sun_case(t, body)
+
+
+# serial: verändert sun.sun und nutzt HA_START_EVENT
+@case(serial=True)
+def case_morning_motion_once_per_day_with_helper_text_resets(t: Ctx) -> None:
+    """input_text-Helfer: Neustartsicherheit im Fenster, Aufräumen alter Daten bei HA-Start, Reset bei Nacht/Sonnenuntergang."""
+
+    def body() -> None:
+        _avoid_midnight_within(t, 300)
+        set_sun(t.ha, *SUN_PHASES[0])
+        t.set_text(t.motion_done_text, "")
+        t.turn_off(t.night)
+        t.turn_off(t.pause)
+        today = t.today_str()
+        _motion_open_then_close_by_hand(
+            t, morning_motion_status_helper=t.motion_done_text, night_mode_boolean=t.night, pause_boolean=[t.pause]
+        )
+        t.expect_state(t.motion_done_text, today)
+
+        # HA-Start INNERHALB des Fensters mit heutigem Datum: bleibt erhalten, Bewegung bleibt gesperrt
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_stays(0, 3)
+        t.expect_state(t.motion_done_text, today)
+        t.virtual(t.motion, "on")
+        t.expect_stays(0, 4)
+
+        # HA-Start im Fenster mit VORTAGSDATUM und bereits aktiver Bewegung: öffnet direkt und schreibt heute
+        t.set_text(t.motion_done_text, "2020-01-01")
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_position(100)
+        t.expect_state(t.motion_done_text, today)
+        t.virtual(t.motion, "off")
+        t.set_cover(0)
+
+        # HA-Start im Fenster mit VORTAGSDATUM und Bewegung aus: räumt auf "" auf
+        t.set_text(t.motion_done_text, "2020-01-01")
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_state(t.motion_done_text, "")
+        t.expect_stays(0, 3)
+
+        # Nachtmodus setzt input_text auf "" zurück
+        t.set_text(t.motion_done_text, today)
+        t.turn_on(t.night)
+        t.expect_state(t.motion_done_text, "")
+
+        # HA-Start bei aktivem Nachtmodus + aktiver Pause setzt input_text trotzdem zurück
+        t.turn_on(t.pause)
+        t.expect_state(t.pause, "on")
+        t.set_text(t.motion_done_text, today)
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_state(t.motion_done_text, "")
+        t.turn_off(t.night)
+        t.expect_state(t.night, "off")
+
+        # HA-Start vor Freigabezeit setzt input_text zurück
+        t.set_morning(300)
+        t.set_text(t.motion_done_text, today)
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_state(t.motion_done_text, "")
+        t.set_morning(-60)
+
+        # Sonnenuntergang setzt input_text auch bei aktiver Pause zurück
+        t.set_text(t.motion_done_text, today)
+        _set_sun_horizon(t.ha, "below_horizon", -5, 290)
+        t.expect_state(t.motion_done_text, "")
+
+        # HA-Start bei Sonne unter Horizont räumt stehengebliebenes heutiges Datum auf
+        t.set_text(t.motion_done_text, today)
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.expect_state(t.motion_done_text, "")
+        _expect_no_trace_errors(t)
+
+    _sun_case(t, body)
+
+
+@case()
+def case_morning_motion_once_per_day_with_helper_text_corrupt(t: Ctx) -> None:
+    """Fehlerfall input_text: kaputter Inhalt, Zukunftsdatum oder Leerzeichen blockieren nicht und werden sauber überschrieben."""
+    t.avoid_midnight()
+    today = t.today_str()
     t.virtual(t.motion, "off")
-    t.ha.fire_event(MIDNIGHT_EVENT, {})  # Tageswechsel
-    t.expect_state(t.motion_done, "off")
+    t.set_morning(-60)
+    t.install(morning_time=t.morning, morning_motion_sensor=t.motion, morning_motion_status_helper=t.motion_done_text)
+
+    for bad_value in ("ungueltig", "2099-12-31", "2020-01-01", "   "):
+        t.set_cover(0)
+        t.set_text(t.motion_done_text, bad_value)
+        t.virtual(t.motion, "on")
+        t.expect_position(100)
+        t.expect_state(t.motion_done_text, today)
+        t.virtual(t.motion, "off")
+
+    # Danach am selben Tag korrekt blockiert
+    t.set_cover(0)
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 4)
+    _expect_no_trace_errors(t)
+
+
+def _assert_blocked_does_not_set_helper(t: Ctx, helper: str, unset_val: str, set_val: str) -> None:
+    """Prüft für einen Helfertyp, dass blockierte Bewegungs-Versuche den Merker nicht vorzeitig verbrauchen."""
+    _avoid_midnight_within(t, 300)
+    t.cleanup()
+    t.installed = False
+    t.virtual(t.motion, "off")
+    t.virtual(t.weather, "windy", {"wind_speed": 80, "temperature": 15})  # vor install -> kein storm_detected
+    t.turn_off(t.shade)
+    t.turn_off(t.pause)
+    t.set_cover(0)
+    t.set_morning(300)  # erst vor Freigabezeit
+    if helper.startswith("input_text."):
+        t.set_text(helper, unset_val)
+    else:
+        t.turn_off(helper)
+        t.expect_state(helper, unset_val)
+    t.install(
+        morning_time=t.morning, morning_motion_sensor=t.motion, morning_motion_status_helper=helper,
+        morning_position=10, storm_enabled=True, weather_entity=t.weather,
+        shading_enabled=True, shading_status_helper=t.shade, pause_boolean=[t.pause],
+    )  # fmt: skip
+
+    # 1. Vor morning_time
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 3)
+    t.expect_state(helper, unset_val)
+    t.virtual(t.motion, "off")
+
+    # 2. Sturm aktiv (Sturm-Gate stoppt vor dem Setzen des Helfers)
+    t.set_morning(-60)
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 3)
+    t.expect_state(helper, unset_val)
+    t.virtual(t.motion, "off")
+    t.virtual(t.weather, "sunny", {"wind_speed": 10, "temperature": 15})
+
+    # 3. Beschattung aktiv
+    t.turn_on(t.shade)
+    t.expect_state(t.shade, "on")
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 3)
+    t.expect_state(helper, unset_val)
+    t.virtual(t.motion, "off")
+    t.turn_off(t.shade)
+    t.expect_state(t.shade, "off")
+
+    # 4. Pause aktiv
+    t.turn_on(t.pause)
+    t.expect_state(t.pause, "on")
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 3)
+    t.expect_state(helper, unset_val)
+    t.virtual(t.motion, "off")
+    t.turn_off(t.pause)
+    t.expect_state(t.pause, "off")
+
+    # 5. Rollladen steht bereits auf morning_position (10 <= 10 -> keine Fahrt, Helfer bleibt frei)
+    t.set_cover(10)
+    t.virtual(t.motion, "on")
+    t.expect_stays(10, 3)
+    t.expect_state(helper, unset_val)
+    t.virtual(t.motion, "off")
+
+    # 6. Jetzt frei + Rollladen unter Zielposition -> öffnet auf 10 % und setzt Helfer
+    t.set_cover(0)
+    t.virtual(t.motion, "on")
+    t.expect_position(10)
+    t.expect_state(helper, set_val)
+    _expect_no_trace_errors(t)
+
+
+# serial: shading_enabled=True darf nicht von parallelen Tick-Fällen getroffen werden
+@case(serial=True)
+def case_morning_motion_once_per_day_with_helper_not_set_blocked(t: Ctx) -> None:
+    """Fehlerfall (beide Helfer): blockierte Bewegungen (Uhrzeit, Sturm, Beschattung, Pause, Ziel erreicht) setzen den Helfer nicht."""
+    _assert_blocked_does_not_set_helper(t, t.motion_done, "off", "on")
+    _assert_blocked_does_not_set_helper(t, t.motion_done_text, "", t.today_str())
+
+
+# serial: nutzt HA_START_EVENT
+@case(serial=True)
+def case_morning_motion_once_per_day_with_helper_ha_start_gates(t: Ctx) -> None:
+    """Fehlerfall HA-Start: Pause und Notfall blockieren Bewegungs-Öffnung, aber ohne Blockade holt HA-Start Öffnen + Merker nach."""
+    t.avoid_midnight()
+    today = t.today_str()
+    t.virtual(t.motion, "on")
+    t.virtual(t.smoke, "off")
+    t.turn_on(t.pause)
+    t.expect_state(t.pause, "on")
+    t.turn_off(t.night)
+    t.expect_state(t.night, "off")
+    t.set_text(t.motion_done_text, "")
+    t.set_cover(0)
+    t.set_morning(-60)
+    t.install(
+        morning_time=t.morning, morning_motion_sensor=t.motion, morning_motion_status_helper=t.motion_done_text,
+        pause_boolean=[t.pause], emergency_sensors=[t.smoke], night_mode_boolean=t.night,
+    )  # fmt: skip
+
+    # 1. Aktive Pause: HA-Start darf nicht öffnen und Merker nicht setzen
+    t.ha.fire_event(HA_START_EVENT, {})
+    t.expect_stays(0, 4)
+    t.expect_state(t.motion_done_text, "")
+
+    # 2. Aktiver Notfall (ohne Pause): HA-Start darf Bewegungs-Zweig nicht auslösen und Merker nicht setzen
+    t.virtual(t.smoke, "on")
+    t.expect_position(100)  # emergency_open öffnet zunächst
+    t.set_cover(0)  # künstlich geschlossen, um HA-Start-Gate isoliert zu prüfen
+    t.turn_off(t.pause)
+    t.expect_state(t.pause, "off")
+    t.ha.fire_event(HA_START_EVENT, {})
+    t.expect_stays(0, 4)
+    t.expect_state(t.motion_done_text, "")
+
+    # 3. Notfall vorbei: HA-Start öffnet jetzt bei anliegender Bewegung und setzt Merker
+    t.virtual(t.smoke, "off")
+    t.expect_state(t.smoke, "off")
+    t.ha.fire_event(HA_START_EVENT, {})
+    t.expect_position(100)
+    t.expect_state(t.motion_done_text, today)
+
+    # 4. Gegenprobe: HA-Start außerhalb des Fensters (Nachtmodus) resettet Merker trotz Pause
+    t.turn_on(t.pause)
+    t.expect_state(t.pause, "on")
+    t.turn_on(t.night)
+    t.expect_state(t.night, "on")
+    t.ha.fire_event(HA_START_EVENT, {})
+    t.expect_state(t.motion_done_text, "")
+    _expect_no_trace_errors(t)
+
+
+@case()
+def case_morning_motion_once_per_day_with_helper_continuous_motion(t: Ctx) -> None:
+    """Grenzfall Dauerpräsenz: Sensor vor Freigabezeit 'on' -> morning_open öffnet + setzt Helfer; night_end öffnet nicht doppelt."""
+    t.avoid_midnight()
+    today = t.today_str()
+    t.set_text(t.motion_done_text, "")
+    t.turn_off(t.night)
+    t.virtual(t.motion, "on")  # bereits vor der Uhrzeit an
+    t.set_cover(0)
+    t.set_morning(-3600)
+    t.install(
+        morning_time=t.morning, morning_motion_sensor=t.motion,
+        morning_motion_status_helper=t.motion_done_text, night_mode_boolean=t.night,
+    )  # fmt: skip
+    t.set_morning(8)
+    t.expect_stays(0, 3)
+    t.expect_state(t.motion_done_text, "")
+    t.expect_position(100, timeout=20)
+    t.expect_state(t.motion_done_text, today)
+
+    # Zeitfenster für das erste morgendliche Öffnen aus der Gegenwart schieben, damit ein verspäteter
+    # morning_open-Trigger den zweiten Teil des Tests (Fokus auf morning_open_night_end) nicht stört
+    t.set_morning(-3600)
+
+    # Nachtmodus einschalten (setzt Helfer zurück), aber Merker manuell wieder auf heute setzen
+    # und Nachtmodus beenden -> morning_open_night_end darf bei gesetztem Tagesmerker nicht öffnen
+    t.turn_on(t.night)
+    t.expect_position(0)
+    t.set_text(t.motion_done_text, today)
+    t.turn_off(t.night)
+    t.expect_stays(0, 5)
+    _expect_no_trace_errors(t)
+
+
+# serial: prüft HA-Log auf Fehler und nutzt MIDNIGHT_EVENT / HA_START_EVENT
+@case(serial=True)
+def case_morning_motion_once_per_day_with_helper_invalid_entity(t: Ctx) -> None:
+    """Fehlerfall defekte/fehlende Helfer: gelöschter input_boolean/input_text, unavailable und '' crashen nicht."""
+    t.avoid_midnight()
+    mark = t.ha.log_mark()
+    t.turn_off(t.night)
+    t.set_morning(-60)
+
+    # 1. Gelöschte Entitäten (beide Domains) + unavailable Entitäten
+    unavail_text = "input_text.unavail_%d" % t.idx
+    unavail_bool = "input_boolean.unavail_%d" % t.idx
+    t.virtual(unavail_text, "unavailable")
+    t.virtual(unavail_bool, "unavailable")
+    faulty_helpers = [
+        "input_boolean.nicht_vorhanden_%d" % t.idx,
+        "input_text.nicht_vorhanden_%d" % t.idx,
+        unavail_bool,
+        unavail_text,
+    ]
+    for helper in faulty_helpers:
+        t.cleanup()
+        t.installed = False
+        t.virtual(t.motion, "off")
+        t.set_cover(0)
+        t.install(
+            morning_time=t.morning, morning_motion_sensor=t.motion,
+            morning_motion_status_helper=helper, night_mode_boolean=t.night,
+        )  # fmt: skip
+        t.virtual(t.motion, "on")
+        t.expect_position(100)
+        t.virtual(t.motion, "off")
+        t.ha.fire_event(MIDNIGHT_EVENT, {})
+        t.ha.fire_event(HA_START_EVENT, {})
+        t.turn_on(t.night)
+        t.expect_position(0)
+        t.turn_off(t.night)
+        _expect_no_trace_errors(t)
+
+    # 2. Leerer String "" wirkt wie kein Helfer (öffnet bei erneuter Bewegung wieder, keine Fehler)
+    t.cleanup()
+    t.installed = False
+    t.virtual(t.motion, "off")
+    t.set_cover(0)
+    t.install(morning_time=t.morning, morning_motion_sensor=t.motion, morning_motion_status_helper="")
     t.virtual(t.motion, "on")
     t.expect_position(100)
+    t.virtual(t.motion, "off")
+    t.set_cover(0)
+    t.virtual(t.motion, "on")
+    t.expect_position(100)
+    t.virtual(t.motion, "off")
+    t.ha.fire_event(MIDNIGHT_EVENT, {})
+    t.ha.fire_event(HA_START_EVENT, {})
+    _expect_no_trace_errors(t)
+
+    # HA darf bei gelöschten Entitäten zwar eine benign WARNING ("Referenced entities ... missing") schreiben,
+    # aber keinerlei ERROR/CRITICAL oder Template-Fehler.
+    problems = [
+        ln for ln in t.ha.log_problems_since(mark)
+        if " ERROR " in ln or " CRITICAL " in ln or "TemplateError" in ln or "Template variable" in ln
+    ]
+    if problems:
+        t._fail("HA-Log enthält Fehler/Template-Warnungen:\n    " + "\n    ".join(problems[:10]))
 
 
 # serial: das Mitternachts-Event gilt für alle Automationen der Testinstanz
@@ -933,8 +1430,9 @@ def case_morning_never_closes_open_cover(t: Ctx) -> None:
     """Input-Beschreibung: morgens wird nur gefahren, wenn der Rollladen geschlossener ist als die Zielposition."""
     t.avoid_midnight()
     t.set_cover(100)
-    t.set_morning(5)
+    t.set_morning(-3600)
     t.install(morning_time=t.morning, morning_position=60)
+    t.set_morning(5)
     time.sleep(9)
     t.expect_stays(100, 3)
 
@@ -2116,6 +2614,38 @@ def midnight_variant(text: str) -> str:
     return MIDNIGHT_RE.sub('  - trigger: event\n    event_type: %s\n' % MIDNIGHT_EVENT, text)
 
 
+HA_START_EVENT = "bp_test_ha_start"
+HA_START_RE = re.compile(r"  - trigger: homeassistant\n    event: start\n")
+
+
+def ha_start_variant(text: str) -> str:
+    """Ersetzt den homeassistant-Start-Trigger durch ein Test-Event (HA startet im Test nicht neu).
+
+    Fehlt der Trigger (ältere Blueprint-Fassung), bleibt der Text unverändert."""
+    return HA_START_RE.sub("  - trigger: event\n    event_type: %s\n" % HA_START_EVENT, text)
+
+
+DATE_OFFSET_SENSOR = "sensor.bptest_date_offset_days"
+DATE_NOW_RE = re.compile(r"now\(\)\.date\(\)")
+DATE_STR_RE = re.compile(r"now\(\)\.strftime\('%Y-%m-%d'\)")
+
+
+def date_offset_variant(text: str) -> str:
+    """Macht Tageswechsel für Datumsprüfungen steuerbar (die Container-Uhr lässt sich nicht vorstellen).
+
+    Ist der Sensor nicht gesetzt, gilt das echte Datum. Fehlen die Ausdrücke, bleibt der Text unverändert."""
+    shifted = "(now() + timedelta(days=states('%s') | int(0)))" % DATE_OFFSET_SENSOR
+    text = DATE_NOW_RE.sub(shifted + ".date()", text)
+    return DATE_STR_RE.sub(shifted + ".strftime('%Y-%m-%d')", text)
+
+
+def set_date_offset(ha: HomeAssistant, days: Optional[int]) -> None:
+    """Tages-Versatz in Tagen für Datumsprüfungen (None = echtes Datum, 1 = morgen).
+
+    Gilt für alle Automationen der Testinstanz, deshalb laufen Fälle damit seriell."""
+    ha.set_state(DATE_OFFSET_SENSOR, "unknown" if days is None else str(days))
+
+
 # --------------------------------------------------------------------------
 # Lauf
 # --------------------------------------------------------------------------
@@ -2170,6 +2700,8 @@ def main() -> int:
     if not args.real_ticks:
         text = fast_tick_variant(text)
     text = midnight_variant(text)
+    text = ha_start_variant(text)
+    text = date_offset_variant(text)
     text = weekday_variant(text)
     text = notify_delay_variant(text)
     text = repeat_delay_variant(text)

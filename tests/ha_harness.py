@@ -254,6 +254,9 @@ def build_configuration() -> str:
     for i in rig_range:
         for kind in ("night", "shade", "heat", "pause", "motion_done"):
             lines.append("  %s_%d:" % (kind, i))
+    lines.append("input_text:")
+    for i in rig_range:
+        lines += ["  motion_done_text_%d:" % i, "    max: 32"]
     lines.append("input_number:")
     for i in rig_range:
         lines += ["  pos_%d:" % i, "    min: 0", "    max: 100", "    step: 1", "    initial: 0"]
@@ -475,17 +478,23 @@ class HomeAssistant:
         entity = "automation." + alias
         end = time.time() + 20
         while time.time() < end:
-            if self.state(entity) not in ("<fehlt>",):
+            if self.state(entity) == "on":
                 break
             time.sleep(0.2)
         return entity
 
-    def remove_automation(self, auto_id: str) -> None:
+    def remove_automation(self, auto_id: str, entity: Optional[str] = None) -> None:
         try:
             with self._install_lock:
                 self.rest("DELETE", "/api/config/automation/config/" + auto_id)
         except HAError:
-            pass
+            return
+        if entity:
+            end = time.time() + 20
+            while time.time() < end:
+                if self.state(entity) in ("<fehlt>", "unavailable"):
+                    break
+                time.sleep(0.2)
 
     # -- Benachrichtigungs-Geräte (mobile_app) -----------------------------------
     def register_phone(self, device_name: str) -> Tuple[str, str, str]:
@@ -584,6 +593,11 @@ class HomeAssistant:
     def events_since(self, t0: float, entity_id: str) -> List[Tuple[float, Optional[float]]]:
         with self._ev_lock:
             return [(t, p) for (t, e, s, p) in self._events if e == entity_id and t >= t0]
+
+    def states_since(self, t0: float, entity_id: str) -> List[str]:
+        """Zustandsübergänge (neue Zustände) einer Entität seit t0."""
+        with self._ev_lock:
+            return [s for (t, e, s, _p) in self._events if e == entity_id and t >= t0]
 
     # -- Traces ------------------------------------------------------------------
     def trace_report(self, auto_id: str, limit: int = 8) -> str:
