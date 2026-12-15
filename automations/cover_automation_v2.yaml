@@ -203,20 +203,22 @@ blueprint:
         morning_motion_status_helper:
           name: Status-Helfer für Bewegungs-Öffnen (optional)
           description: >
-            Nur zusammen mit "Morgens nur bei Bewegung öffnen": Ein eigener
-            input_boolean-Helfer NUR für dieses Fenster, der sich merkt, dass der
-            Rollladen heute schon einmal durch Bewegung geöffnet wurde. Danach
-            öffnet eine weitere Bewegung am selben Tag nicht mehr, z.B. wenn der
-            Rollladen tagsüber zum Filmeschauen von Hand wieder geschlossen wurde.
-            Die Automation setzt den Helfer um 00:00 Uhr zurück. Ohne Helfer öffnet
-            der Rollladen nach dem Schließen von Hand bei der nächsten Bewegung erneut.
+            Mit einem eigenen Helfer pro Rollladen öffnet er bei Bewegung nur
+            einmal pro Tag. Schließt du danach von Hand, bleibt er bei der
+            nächsten Bewegung zu. Ein Text-Helfer (input_text, mindestens
+            10 Zeichen möglich, ohne festen Startwert) merkt sich das Datum
+            im Format JJJJ-MM-TT, auch wenn Home Assistant um Mitternacht
+            aus ist. Ein Schalter (input_boolean) wird wie bisher um 00:00 Uhr
+            zurückgesetzt. Ohne Helfer kann jede weitere Bewegung erneut öffnen.
           default: []
           visible:
             field: morning_enabled
             value: true
           selector:
             entity:
-              domain: input_boolean
+              filter:
+                - domain: input_boolean
+                - domain: input_text
         morning_position:
           name: Zielposition für morgens
           description: >
@@ -1594,10 +1596,12 @@ variables:
   morning_latest: !input morning_latest
   morning_motion_sensor: !input morning_motion_sensor
   morning_motion_status_helper: !input morning_motion_status_helper
+  morning_motion_text: >-
+    {{ morning_motion_status_helper is string and morning_motion_status_helper.startswith('input_text.') }}
   morning_motion_done: >-
     {{ morning_motion_status_helper is string
        and morning_motion_status_helper | length > 0
-       and is_state(morning_motion_status_helper, 'on') }}
+       and is_state(morning_motion_status_helper, now().date().isoformat() if morning_motion_text else 'on') }}
   morning_position: !input morning_position
   morning_soft_duration: !input morning_soft_duration
   morning_random_delay: !input morning_random_delay
@@ -2412,6 +2416,12 @@ actions:
                   - action: cover.open_cover
                     target:
                       entity_id: !input cover
+            default:
+              # Schon am Ziel: kein Fahrbefehl, also auch kein Tagesmerker.
+              - if:
+                  - "{{ trigger.id == 'morning_motion' }}"
+                then:
+                  - stop: "Keine Bewegungsöffnung nötig"
           # Morgens-Öffnen ist für die Beschattung eine Fremdbewegung: Status freigeben,
           # damit ein heißer Sommermorgen direkt wieder frisch beschattet werden kann
           - if:
@@ -2423,14 +2433,25 @@ actions:
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ shading_status_helper }}"
-          # morning_motion_status_helper setzen, sobald durch Bewegung geöffnet wurde (nur bei gesetztem Helfer).
+          # Erst nach dem Fahrbefehl merken. Ein frischer Text-Helfer kann
+          # noch 'unknown' sein, bevor er sein erstes Datum erhält.
           - if:
               - "{{ trigger.id == 'morning_motion' }}"
               - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 }}"
+              - "{{ states[morning_motion_status_helper] is not none and not is_state(morning_motion_status_helper, 'unavailable') }}"
             then:
-              - action: input_boolean.turn_on
-                target:
-                  entity_id: "{{ morning_motion_status_helper }}"
+              - if:
+                  - "{{ morning_motion_text }}"
+                then:
+                  - action: input_text.set_value
+                    target:
+                      entity_id: "{{ morning_motion_status_helper }}"
+                    data:
+                      value: "{{ now().date().isoformat() }}"
+                else:
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: "{{ morning_motion_status_helper }}"
 
       # --- MORGENS-BEWEGUNG: STATUS-HELFER ZURÜCKSETZEN (00:00 UHR) ---
       - conditions:
@@ -2439,7 +2460,7 @@ actions:
         sequence:
           # Optionalen input_boolean-Helfer zurücksetzen, falls gesetzt und aktiv
           - if:
-              - "{{ morning_motion_status_helper is string and morning_motion_status_helper | length > 0 and is_state(morning_motion_status_helper, 'on') }}"
+              - "{{ not morning_motion_text and morning_motion_done }}"
             then:
               - action: input_boolean.turn_off
                 target:

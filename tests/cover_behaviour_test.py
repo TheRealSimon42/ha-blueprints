@@ -141,6 +141,7 @@ class Ctx:
         self.pause = "input_boolean.pause_%d" % i
         self.motion = "binary_sensor.motion_%d" % i
         self.motion_done = "input_boolean.motion_done_%d" % i
+        self.motion_done_text = "input_text.motion_done_text_%d" % i
         self.auto_id = "bptest_%s" % name
         self.auto_entity = "automation.t_%s" % name
         self.t0 = time.monotonic()
@@ -860,6 +861,54 @@ def _motion_open_then_close_by_hand(t: Ctx, **inputs) -> None:
     t.expect_position(100)
     t.virtual(t.motion, "off")
     t.set_cover(0)  # tagsüber von Hand zu (z.B. Beamer)
+
+
+@case()
+def case_morning_motion_marker_date(t: Ctx) -> None:
+    """Ein Datum von gestern sperrt nicht. Heute bleibt der Rollladen nach manuellem Schließen zu."""
+    t.avoid_midnight()
+    yesterday = t.ha.template("{{ (now() - timedelta(days=1)).date().isoformat() }}").strip()
+    today = t.ha.template("{{ now().date().isoformat() }}").strip()
+    t.ha.service("input_text", "set_value", {"entity_id": t.motion_done_text, "value": yesterday})
+    t.expect_state(t.motion_done_text, yesterday)
+    _motion_open_then_close_by_hand(t, morning_motion_status_helper=t.motion_done_text)
+    t.expect_state(t.motion_done_text, today, timeout=3)
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 3)
+
+
+@case()
+def case_morning_motion_marker_already_at_target(t: Ctx) -> None:
+    """Bei 15 % Ziel und 15 % Ist bleibt der Merker frei. Erst die Fahrt von 0 auf 15 % setzt ihn."""
+    t.avoid_midnight()
+    t.virtual(t.motion, "off")
+    t.set_cover(15)
+    t.set_morning(-60)
+    t.install(morning_time=t.morning, morning_motion_sensor=t.motion,
+              morning_motion_status_helper=t.motion_done, morning_position=15)
+    t.virtual(t.motion, "on")
+    t.expect_stays(15, 2)
+    t.expect_state(t.motion_done, "off", timeout=2)
+    t.virtual(t.motion, "off")
+    t.set_cover(0)
+    t.virtual(t.motion, "on")
+    t.expect_position(15)
+    t.expect_state(t.motion_done, "on")
+
+
+@case()
+def case_morning_motion_marker_night(t: Ctx) -> None:
+    """Der Nachtmodus darf die heutige Öffnung nicht vergessen, auch wenn er tagsüber kurz aktiv ist."""
+    t.avoid_midnight()
+    today = t.ha.template("{{ now().date().isoformat() }}").strip()
+    _motion_open_then_close_by_hand(t, morning_motion_status_helper=t.motion_done_text,
+                                    night_mode_boolean=t.night)
+    t.turn_on(t.night)
+    t.expect_stays(0, 2)
+    t.turn_off(t.night)
+    t.virtual(t.motion, "on")
+    t.expect_stays(0, 3)
+    t.expect_state(t.motion_done_text, today)
 
 
 # serial: das Mitternachts-Event gilt für alle Automationen der Testinstanz

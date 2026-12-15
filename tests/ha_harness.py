@@ -254,6 +254,9 @@ def build_configuration() -> str:
     for i in rig_range:
         for kind in ("night", "shade", "heat", "pause", "motion_done"):
             lines.append("  %s_%d:" % (kind, i))
+    lines.append("input_text:")
+    for i in rig_range:
+        lines += ["  motion_done_text_%d:" % i, "    max: 32"]
     lines.append("input_number:")
     for i in rig_range:
         lines += ["  pos_%d:" % i, "    min: 0", "    max: 100", "    step: 1", "    initial: 0"]

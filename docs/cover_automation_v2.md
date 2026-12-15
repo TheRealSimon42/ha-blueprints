@@ -128,10 +128,19 @@ morgens nicht automatisch, sondern erst bei der ersten Bewegung im Raum — frü
 zur Uhrzeit-Untergrenze, nur tagsüber, nicht bei aktivem Nachtmodus und nur, solange
 der Rollladen noch (nacht-)geschlossen ist. Wird der Raum den ganzen Tag nicht
 betreten, bleibt der Rollladen unten und auch die Abend-Fahrt entfällt (er ist ja
-schon zu). Mit einem eigenen `input_boolean` als **"Status-Helfer für
-Bewegungs-Öffnen"** öffnet die Bewegung nur einmal am Tag: Wird der Rollladen danach
-von Hand wieder geschlossen (z. B. zum Filmeschauen), bleibt er bei der nächsten
-Bewegung zu. Die Automation setzt den Helfer um 00:00 Uhr zurück.
+schon zu).
+
+Mit einem eigenen **"Status-Helfer für Bewegungs-Öffnen"** pro Rollladen
+öffnet er bei Bewegung nur einmal am Tag. Schließt du danach von Hand, etwa zum
+Filmeschauen, bleibt er bei der nächsten Bewegung zu. Steht der Rollladen
+bereits auf der Zielposition oder höher, bleibt die Öffnung für später frei.
+
+- Ein Text-Helfer (`input_text`) speichert das lokale Datum der letzten
+  Bewegungsöffnung (`JJJJ-MM-TT`). Nur das heutige Datum sperrt eine weitere
+  Öffnung. So klappt es auch, wenn Home Assistant um Mitternacht aus ist.
+  Der Helfer sollte zehn Zeichen zulassen und keinen festen Startwert haben.
+- Ein Schalter (`input_boolean`) funktioniert wie bisher. Die Automation
+  schaltet ihn um 00:00 Uhr aus.
 
 ### Abweichende Uhrzeit an freien Tagen (Wochenende, Feiertage, Ferien)
 
@@ -585,9 +594,9 @@ prüfen keine Anwesenheit.
   Bedingungen stimmen: Wird der Rollladen tagsüber von Hand wieder komplett
   geschlossen und dann der Raum betreten, öffnet er erneut. Abhilfe: den
   "Status-Helfer für Bewegungs-Öffnen" setzen (oder den Pausier-Helfer nutzen).
-- **Status-Helfer für Bewegungs-Öffnen** wird um 00:00 Uhr zurückgesetzt. Läuft Home
+- **Schalter als Status-Helfer für Bewegungs-Öffnen** wird um 00:00 Uhr zurückgesetzt. Läuft Home
   Assistant um Mitternacht nicht (Neustart, Update), bleibt er an, und die Bewegung
-  öffnet an diesem Tag nicht; den Helfer dann von Hand ausschalten.
+  öffnet an diesem Tag nicht. Schalte den Helfer dann von Hand aus.
 - **Frostschutz** begrenzt die automatischen Fahrten, nicht das Zurückfahren auf eine
   gemerkte Ausgangsposition nach dem Lüften (die war ja bereits erreicht).
 - **Mindestabstand und `last_updated`:** Für den Mindestabstand zählt jede
