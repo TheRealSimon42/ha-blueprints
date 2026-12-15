@@ -547,6 +547,65 @@ def case_frost_limits_storm(t: Ctx) -> None:
 
 
 @case()
+def case_storm_frost_never_lowers(t: Ctx) -> None:
+    """Eine Sturm-Öffnung darf weder auf die Frostgrenze absenken noch am Ziel neu anfahren."""
+    t.virtual(t.frost, "-5")
+    _storm_setup(t, "off", 97, frost_temp_sensor=t.frost, frost_max_position=85)
+    for position in (97, 85, 100):
+        t.virtual(t.weather, "sunny", {"wind_speed": 10})
+        t.set_cover(position)
+        mark = t.now_marker()
+        t.virtual(t.weather, "windy", {"wind_speed": 80})
+        t.expect_stays(position, 2)
+        _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+
+
+@case()
+def case_storm_frost_below_limit(t: Ctx) -> None:
+    """Auch einen Prozentpunkt unter der Frostgrenze fährt der Sturmschutz noch hoch."""
+    t.virtual(t.frost, "0")
+    _storm_setup(t, "off", 84, frost_temp_sensor=t.frost, frost_max_position=85)
+    mark = t.now_marker()
+    t.virtual(t.weather, "windy", {"wind_speed": 80})
+    t.expect_position(85)
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), ["set_cover_position"])
+
+
+@case()
+def case_storm_frost_uncertain(t: Ctx) -> None:
+    """Bewegte, geschätzte oder ungültige Positionen erlauben keine blinde Zielanfahrt bei Frost."""
+    cover = t.cover
+    t.virtual(t.frost, "-5")
+    t.virtual(t.weather, "sunny", {"wind_speed": 10})
+    t.virtual(cover, "open", {"current_position": 30})
+    t.install(storm_enabled=True, weather_entity=t.weather, frost_temp_sensor=t.frost)
+    for state, position, assumed in [
+        ("open", 30, True), ("opening", 30, False), ("closing", 30, False),
+        ("unavailable", 30, False), ("open", "unknown", False), ("open", -1, False),
+    ]:
+        t.virtual(t.weather, "sunny", {"wind_speed": 10})
+        t.virtual(cover, state, {"current_position": position, "assumed_state": assumed})
+        mark = t.now_marker()
+        t.virtual(t.weather, "windy", {"wind_speed": 80})
+        time.sleep(1)
+        _expect_calls(t, t.ha.cover_calls_since(mark, cover), [])
+
+
+@case()
+def case_storm_frost_without_position(t: Ctx) -> None:
+    """Reine Auf/Zu-Geräte bekommen bei Sturm wie bisher den Öffnungsbefehl."""
+    cover = t.cover
+    t.virtual(cover, "closed", {})
+    t.virtual(t.frost, "-5")
+    t.virtual(t.weather, "sunny", {"wind_speed": 10})
+    t.install(storm_enabled=True, weather_entity=t.weather, frost_temp_sensor=t.frost)
+    mark = t.now_marker()
+    t.virtual(t.weather, "windy", {"wind_speed": 80})
+    time.sleep(2)
+    _expect_calls(t, t.ha.cover_calls_since(mark, cover), ["open_cover"])
+
+
+@case()
 def case_frost_limits_morning(t: Ctx) -> None:
     """Doku: Frostschutz begrenzt das Morgens-Öffnen auf die Maximal-Position (90 %)."""
     t.avoid_midnight()
