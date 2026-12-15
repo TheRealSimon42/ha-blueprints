@@ -56,7 +56,7 @@ Positionsverläufe und den Trace der Automation (Trigger, gewählte Zweige) aus.
 
 ## Was geprüft wird
 
-Die Fälle decken folgende Gruppen ab: Nachtmodus (schließen, Zielposition, offenes/gekipptes Fenster; Quelle
+Die Fälle decken folgende Gruppen ab: Nachtmodus (schließen, Zielposition, nur abwärts, offenes/gekipptes Fenster; Quelle
 Helfer, feste Uhrzeit oder Sonnenhöhe mit frühester/spätester Uhrzeit),
 Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen

@@ -338,6 +338,101 @@ def case_night_window_opened_at_night(t: Ctx) -> None:
     t.expect_never_above(15, mark)
 
 
+# ---- Nacht-Zielposition nur abwärts (#65) --------------------------------------------
+def _night_down_only(t: Ctx, **extra) -> None:
+    t.install(night_mode_boolean=t.night, night_position=30, night_position_down_only=True, **extra)
+
+
+def _expect_no_night_command(t: Ctx, mark: float, position: int) -> None:
+    t.expect_stays(position, 4)
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+    if "FEHLER" in t.ha.trace_report(t.auto_id):
+        t._fail("Fehler im Trace beim Prüfen der Nacht-Zielposition")
+
+
+@case()
+def case_night_down_only_default(t: Ctx) -> None:
+    """Ohne die Option öffnet der Nachtmodus wie bisher von 0 auf 30 %."""
+    t.set_cover(0)
+    t.install(night_mode_boolean=t.night, night_position=30)
+    t.turn_on(t.night)
+    t.expect_position(30)
+
+
+@case()
+def case_night_down_only_target(t: Ctx) -> None:
+    """Nur abwärts fährt von 80 auf 30 %. Am Ziel und darunter bleibt auch der Fahrbefehl aus."""
+    t.virtual(t.win3, "Closed")
+    t.set_cover(80)
+    _night_down_only(t, window_sensor=t.win3)
+    t.turn_on(t.night)
+    t.expect_position(30)
+    for position in (30, 0):
+        t.turn_off(t.night)
+        t.set_cover(position)
+        mark = t.now_marker()
+        t.turn_on(t.night)
+        _expect_no_night_command(t, mark, position)
+
+
+@case()
+def case_night_down_only_resume(t: Ctx) -> None:
+    """Pause und Alarm enden nachts. Die Option verhindert das Hochfahren, die Notöffnung bleibt aktiv."""
+    t.virtual(t.smoke, "off")
+    t.set_cover(10)
+    t.turn_on(t.pause)
+    _night_down_only(t, pause_boolean=[t.pause], emergency_sensors=[t.smoke])
+    t.turn_on(t.night)
+    t.expect_stays(10, 2)
+    mark = t.now_marker()
+    t.turn_off(t.pause)
+    _expect_no_night_command(t, mark, 10)
+    t.virtual(t.smoke, "on")
+    t.expect_position(100)
+    t.set_cover(10)  # Testposition vor dem Alarm-Ende
+    mark = t.now_marker()
+    t.virtual(t.smoke, "off")
+    _expect_no_night_command(t, mark, 10)
+
+
+@case()
+def case_night_down_only_ventilation(t: Ctx) -> None:
+    """Die Lüftungsposition bleibt erreichbar. Beim Schließen öffnen beide Nachtpfade nicht weiter."""
+    t.virtual(t.win, "off")
+    t.turn_on(t.night)
+    t.set_cover(0)
+    _night_down_only(t, window_sensor=t.win)
+    t.virtual(t.win, "on")
+    t.expect_position(15)
+    mark = t.now_marker()
+    t.virtual(t.win, "off")
+    _expect_no_night_command(t, mark, 15)
+
+
+@case()
+def case_night_down_only_tilted(t: Ctx) -> None:
+    """Bei echter Kippmeldung und gewähltem Nachtziel bleibt der tiefer stehende Rollladen unten."""
+    t.virtual(t.win3, "closed")
+    t.turn_on(t.night)
+    t.set_cover(0)
+    _night_down_only(t, window_sensor=t.win3, night_position_when_tilted=True)
+    mark = t.now_marker()
+    t.virtual(t.win3, "tilted")
+    _expect_no_night_command(t, mark, 0)
+
+
+@case()
+def case_night_down_only_open_door(t: Ctx) -> None:
+    """Eine offene Tür kann nachts weiterhin bis 100 % öffnen, auch bei als Kippen gewertetem Öffnen."""
+    t.virtual(t.win, "off")
+    t.turn_on(t.night)
+    t.set_cover(0)
+    t.install(night_mode_boolean=t.night, window_sensor=t.win, night_position=100,
+              treat_open_as_tilted=True, night_position_when_tilted=True, night_position_down_only=True)
+    t.virtual(t.win, "on")
+    t.expect_position(100)
+
+
 # ---- Fenster-Interaktion / Rückfahren ---------------------------------------------
 @case()
 def case_window_open_close_restore(t: Ctx) -> None:

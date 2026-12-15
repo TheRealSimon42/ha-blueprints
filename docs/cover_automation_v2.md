@@ -225,6 +225,19 @@ sind dafür als **Zustand** umgesetzt, nicht nur als Auslöser: Nach einem Neust
 Home Assistant gilt die Nacht weiter. Wie beim Helfer schließt ein Neustart den
 Rollladen aber nicht erneut, ein nachts von Hand geöffneter Rollladen bleibt offen.
 
+**Nacht-Zielposition nur abwärts anfahren** ist standardmäßig aus. Hast du
+beispielsweise 30 % als Ziel eingestellt, fährt ein schon geschlossener
+Rollladen nachts wieder auf 30 %. Mit dem Schalter bleibt er zu. Steht er schon
+auf 30 %, bekommt er keinen weiteren Befehl. Von 80 % fährt er auf 30 %.
+
+Das gilt auch nach einer Pause, nach einem Alarm, beim Schließen des Fensters
+und bei einer Kippmeldung, wenn du dafür die Nacht-Zielposition gewählt hast.
+Die Lüftungspositionen und das Notfall-Öffnen bleiben unverändert. Meldet ein
+eingerichteter Kontakt offen oder ist sein Zustand unklar, gilt das bisherige
+Verhalten, damit eine vorgesehene Öffnung an einer Tür möglich bleibt.
+Der Schalter schützt nicht vor dem Aussperren. Bei Ziel 0 % oder ohne
+Positionsangabe schließt der Rollladen wie bisher ganz.
+
 Anhaltswerte für die Sonnenhöhe (Elevation aus der Standard-Integration "Sonne",
 `sun.sun`); eine Gradzahl entspricht übers Jahr etwa derselben Helligkeit:
 
