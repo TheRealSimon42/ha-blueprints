@@ -288,6 +288,23 @@ blueprint:
               step: 1
               mode: slider
               unit_of_measurement: Minuten
+        restart_catch_up:
+          name: Morgens nach einem Neustart öffnen
+          description: >
+            Prüft eine Minute nach dem Start von Home Assistant, ob die heutige
+            Öffnungszeit beim Start schon vorbei war und höchstens zwei Stunden
+            zurückliegt. Öffnet dann einmal bis zur Zielposition, auch wenn du
+            den Rollladen vor dem Neustart absichtlich geschlossen hattest.
+            Bei aktivem Nachtmodus, Pause, Sturm, Alarm, Beschattung, Sonnenheizen
+            oder offenem Fenster entfällt die Fahrt. Nur für Rollläden mit
+            verlässlicher Positionsmeldung und ohne Bewegungsmodus, sanftes
+            Öffnen oder Zufallsverzögerung. Schließt nie.
+          default: false
+          visible:
+            field: morning_enabled
+            value: true
+          selector:
+            boolean: {}
     window_interaction_section:
       name: Fenster-Interaktion
       description: Wie der Rollladen auf geöffnete oder gekippte Fenster reagiert.
@@ -1575,7 +1592,7 @@ variables:
   morning_workday_sensor: !input morning_workday_sensor
   # Freier Tag: laut Arbeitstag-Sensor ("aus"), ohne bzw. bei nicht verfügbarem
   # Sensor Samstag und Sonntag
-  morning_free_day: >-
+  morning_free_day: &morning_free_day >-
     {% if morning_workday_sensor is string and has_value(morning_workday_sensor) %}
       {{ is_state(morning_workday_sensor, 'off') }}
     {% else %}
@@ -1583,7 +1600,7 @@ variables:
     {% endif %}
   # Die heute gültige Morgens-Uhrzeit: an freien Tagen der Wochenend-Helfer,
   # sofern gesetzt und verfügbar, sonst die normale Uhrzeit
-  morning_time_today: >-
+  morning_time_today: &morning_time_today >-
     {%- if morning_free_day
           and morning_time_weekend is string
           and has_value(morning_time_weekend) -%}
@@ -1628,7 +1645,7 @@ variables:
   # damit Beschattung, Sonnenheizen und Fenster-Interaktion die Nacht kennen
   # und sie einen Neustart übersteht (nichts davon liegt in Szenen oder
   # Variablen zwischen Läufen)
-  night_time_window: >-
+  night_time_window: &night_time_window >-
     {% if night_mode_source in ['time', 'sun'] %}
       {% set time_end = states(morning_time_today).split(' ')[-1]
            if morning_time_today is string
@@ -1670,7 +1687,7 @@ variables:
   # Zustand (wie bisher). Uhrzeit/Sonnenhöhe: jetzt im Fenster oben (auch über
   # Mitternacht), bei der Sonnenhöhe erst, sobald die Sonne tief genug steht
   # oder "spätestens" erreicht ist
-  night_mode_on: >-
+  night_mode_on: &night_mode_on >-
     {% if night_mode_source not in ['time', 'sun'] %}
       {{ night_mode_boolean is string and is_state(night_mode_boolean, 'on') }}
     {% elif night_time_window | count == 3 %}
@@ -1693,7 +1710,7 @@ variables:
   frost_max_position: !input frost_max_position
   # Frost aktiv = Sensor gesetzt, erreichbar und auf/unter der Schwelle.
   # Fallback +99: ohne (erreichbaren) Sensor gilt fail-safe "kein Frost"
-  frost_active: >-
+  frost_active: &frost_active >-
     {{ frost_temp_sensor is string
        and has_value(frost_temp_sensor)
        and states(frost_temp_sensor) | float(99) <= frost_temp_threshold }}
@@ -1704,7 +1721,7 @@ variables:
   # Notfall aktiv = mindestens ein Sensor meldet 'on'; unavailable/unknown
   # zählen nicht als Alarm. Bewusst ohne expand(), damit eine Gruppe ihren
   # eigenen Zustand behält, statt in ihre Mitglieder aufgelöst zu werden
-  emergency_active: >-
+  emergency_active: &emergency_active >-
     {% set sensors = [emergency_sensors] if emergency_sensors is string else emergency_sensors %}
     {{ sensors | select('is_state', 'on') | list | length > 0 }}
   storm_enabled: !input storm_enabled
@@ -1751,7 +1768,7 @@ variables:
   # wird unterstützt. Nicht existierende/unavailable Helfer pausieren nie (fail-safe):
   # Ein gelöschter Helfer fällt aus expand() heraus und darf die Pause nicht den
   # übrigen Helfern überlassen — dieselbe Regel wie im Pause-Ende-Zweig.
-  pause_active: >-
+  pause_active: &pause_active >-
     {% set helpers = [pause_boolean] if pause_boolean is string else pause_boolean %}
     {% set pausing = 'on' if pause_mode == 'on_pauses' else 'off' %}
     {% set found = expand(helpers) | list %}
@@ -1927,6 +1944,11 @@ triggers:
     to: "off"
     id: morning_open_night_end
     enabled: !input morning_enabled
+  # Nur der echte HA-Start zählt, ein Neuladen der Automationen nicht.
+  - trigger: homeassistant
+    event: start
+    id: ha_started
+    enabled: !input restart_catch_up
   - trigger: numeric_state
     entity_id: !input weather_entity
     attribute: wind_speed
@@ -2110,6 +2132,91 @@ actions:
                           - action: cover.close_cover
                             target:
                               entity_id: !input cover
+
+      # --- NACH HA-START: VERPASSTE MORGENÖFFNUNG ---
+      - conditions:
+          - condition: trigger
+            id: ha_started
+        sequence:
+          - variables:
+              startup: "{{ as_timestamp(now()) }}"
+          - delay:
+              seconds: 60
+          # YAML-Aliase auf die Vorlagen oben: HA wertet sie in dieser
+          # Reihenfolge erneut aus, einschließlich Arbeitstag und Nachtfenster.
+          - variables:
+              morning_free_day: *morning_free_day
+              morning_time_today: *morning_time_today
+              night_time_window: *night_time_window
+              night_mode_on: *night_mode_on
+              emergency_active: *emergency_active
+              pause_active: *pause_active
+              frost_active: *frost_active
+          # Kein zweiter Lauf neben einer Bewegung, Verzögerung oder Weckfahrt.
+          - condition: >-
+              {{ morning_enabled and morning_motion_sensor is not string
+                 and morning_random_delay == 0 and morning_soft_duration == 0
+                 and not (emergency_active or pause_active or night_mode_on) }}
+          - condition: >-
+              {{ (night_mode_boolean is not string or is_state(night_mode_boolean, 'off'))
+                 and (night_mode_source != 'sun' or is_number(state_attr('sun.sun', 'elevation')))
+                 and (window_sensor is not string or states(window_sensor) | lower in ['off', 'closed'])
+                 and (shading_status_helper is not string or is_state(shading_status_helper, 'off'))
+                 and (solar_heating_status_helper is not string or is_state(solar_heating_status_helper, 'off')) }}
+          # Solange die gewählte Wind- oder Frostquelle noch fehlt, lieber auslassen.
+          - condition: >-
+              {% set wind = states(storm_wind_sensor) if storm_wind_sensor is string
+                   else state_attr(weather_entity, 'wind_speed') if weather_entity is string and has_value(weather_entity) else none %}
+              {{ (not storm_enabled or (is_number(wind) and wind | float < wind_speed_threshold))
+                 and (frost_temp_sensor is not string or is_number(states(frost_temp_sensor))) }}
+          # Der heutige Zeitpunkt muss VOR dem Start liegen. Fällt er in die
+          # Wartezeit, ist der reguläre Auslöser zuständig. Nach Sonnenaufgang
+          # wie bei der Nachtberechnung den nächsten Aufgang minus 24 h schätzen.
+          - condition: >-
+              {% set clock = morning_time_today is string %}
+              {% set valid = clock and has_value(morning_time_today)
+                   and state_attr(morning_time_today, 'has_time')
+                   and not state_attr(morning_time_today, 'has_date')
+                   and as_timestamp(states[morning_time_today].last_changed) <= startup %}
+              {# Nach Sonnenuntergang gehört next_rising bereits zu morgen.
+                 Die heutige Obergrenze ist dann kein Beleg für einen verpassten Termin. #}
+              {% set rise = as_datetime(state_attr('sun.sun', 'next_rising'), none) %}
+              {% set sun_ok = rise is not none and (
+                   (is_state('sun.sun', 'below_horizon') and as_local(rise).date() == now().date())
+                   or (is_state('sun.sun', 'above_horizon') and as_local(rise).date() == (now() + timedelta(days=1)).date())) %}
+              {% if (clock and not valid) or (not clock and not morning_use_sun)
+                    or (morning_use_sun and not sun_ok) %}
+                {{ false }}
+              {% else %}
+                {% set due = today_at(states(morning_time_today)) if valid else today_at('00:00') %}
+                {% if morning_use_sun %}
+                  {% if is_state('sun.sun', 'above_horizon') %}
+                    {% set rise = rise - timedelta(hours=24) %}
+                  {% endif %}
+                  {% set sun_time = rise + timedelta(minutes=morning_sun_offset | int(0)) %}
+                  {% if today_at(morning_latest) > today_at('00:00') %}
+                    {% set sun_time = [sun_time, today_at(morning_latest)] | min %}
+                  {% endif %}
+                  {% set due = [due, sun_time] | max %}
+                {% endif %}
+                {{ as_timestamp(now()) - 7200 <= as_timestamp(due) < startup }}
+              {% endif %}
+          # Auch eine Teilfahrt von Hand oder ein zweiter Auslöser während
+          # der Wartezeit hat Vorrang. Nur bei stabiler Position aufwärts fahren.
+          - variables:
+              target_position: >-
+                {{ [morning_position, frost_max_position] | min if frost_active else morning_position }}
+          - condition: >-
+              {% set position = state_attr(cover_entity, 'current_position') %}
+              {{ states(cover_entity) in ['closed', 'open']
+                 and not state_attr(cover_entity, 'assumed_state')
+                 and position is number and 0 <= position < target_position <= 100
+                 and as_timestamp(states[cover_entity].last_updated) <= startup }}
+          - action: cover.set_cover_position
+            target:
+              entity_id: !input cover
+            data:
+              position: "{{ target_position }}"
 
       # --- MORGENS ÖFFNEN (Uhrzeit, Sonnenaufgang oder Bewegung) ---
       - conditions:

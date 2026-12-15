@@ -111,6 +111,18 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
   Image nachinstalliert werden, und ein Zeitsprung auf der Monotonic-Uhr des asyncio-Loops gilt als
   heikel. Der Test kommt ohne aus.
 
+## Neustart mit verpasster Morgenöffnung
+
+`BPTEST_CONTAINER=bp-restart BPTEST_PORT=18162 python3 tests/cover_restart_test.py`
+prüft den unveränderten Blueprint separat. Der Test stoppt seinen Docker-Container
+vor der Öffnungszeit, startet ihn danach wieder und beobachtet die echten 60 Sekunden
+Wartezeit. Auch hier wählt `--blueprint DATEI` eine Vergleichsfassung. Die Fälle
+prüfen Positionen und die Fahrbefehle ab der erneuten WebSocket-Verbindung. Der
+Sonnenstand ist simuliert. Mit `--after-sunset` den Lauf für den Sonderfall
+wiederholen, dass der nächste Sonnenaufgang erst morgen ist. Den Test mit
+eigenem Container und freiem Port außerhalb des Tageswechsels starten. Er wartet bei Bedarf den nächsten Fünfminutentakt ab,
+damit der reguläre Sonnenschutz den gesetzten Testzustand nicht zurücksetzt.
+
 ## Selbsttest: erkennt der Test Fehler?
 
 `--mutate NAME` macht an der Blueprint-Kopie absichtlich eine Stelle kaputt (die Datei im Repo bleibt
@@ -139,7 +151,7 @@ Eintrag entfernt wird. Aktuell ist die Liste leer.
   nicht herbeiführen.
 - Echte Rollladen-Hardware: Der Test-Rollladen fährt sofort (Template-Cover über `input_number`),
   Fahrzeiten, `opening`/`closing` und Funkausfälle gibt es nicht.
-- Neustart von Home Assistant mit laufendem Zustand (verlorene Szenen, Helfer-Wiederherstellung); der Fall
-  `night_time_after_restart` startet nur die Automation frisch, nachdem die Nacht-Uhrzeit vorbei ist,
-  `unavailable`-Blips von Sensoren, mehrere Instanzen gleichzeitig am selben Helfer.
+- Neustart während des Lüftens (verlorene Szenen). Der Fall
+  `night_time_after_restart` startet nur die Automation frisch, nachdem die Nacht-Uhrzeit vorbei ist.
+- `unavailable`-Blips von Sensoren und mehrere Instanzen gleichzeitig am selben Status-Helfer.
 - Kombinationen jenseits der einzelnen Fälle (Beschattung + Sonnenheizen am selben Fenster u. a.).

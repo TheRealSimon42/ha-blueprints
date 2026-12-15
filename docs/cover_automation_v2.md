@@ -167,6 +167,35 @@ Leer gelassen gilt wie bisher die normale Uhrzeit an allen Tagen. Ist der Helfer
 freie Tage nicht verfügbar, gilt ebenfalls die normale Uhrzeit, und ist der
 Arbeitstag-Sensor nicht verfügbar, gelten Samstag und Sonntag als frei.
 
+### Morgens nach einem Neustart öffnen
+
+Fällt die Öffnungszeit in ein Update von Home Assistant, kannst du die Fahrt
+mit **"Morgens nach einem Neustart öffnen"** nachholen lassen. Der Schalter ist
+standardmäßig aus. Eine Minute nach dem Start prüft die Automation einmalig,
+ob die heutige Öffnungszeit schon vor dem Start lag und höchstens zwei Stunden
+zurückliegt. Das Neuladen der Automationen löst die Prüfung nicht aus.
+
+Es gilt die Uhrzeit für den heutigen Tag, bei Bedarf mit Sonnenaufgang,
+Verschiebung und „Spätestens öffnen um“. Ist die Sonne schon aufgegangen, schätzt
+die Automation den heutigen Aufgang aus dem nächsten Aufgang minus 24 Stunden.
+Das kann um einige Minuten abweichen. Nach Sonnenuntergang oder bei unklaren
+Sonnendaten holt der Sonnenaufgangs-Modus keine Fahrt nach. Ändert sich die
+gewählte Uhrzeit während der Wartezeit, entfällt das Nachholen ebenfalls.
+
+Der Rollladen fährt nur nach oben, höchstens bis zur Zielposition oder zur
+niedrigeren Frostgrenze. Er muss eine verlässliche Position melden und während
+der Wartezeit unverändert bleiben. Auch eine bloße Aktualisierung eines Attributs
+kann das Nachholen verhindern. Ein eingerichteter Fensterkontakt muss „zu“ melden.
+Bei Nachtmodus, Pause, Alarm, Sturm, laufender Beschattung oder Sonnenheizen
+entfällt die Fahrt. Das gilt auch bei fehlenden Werten der gewählten Wind- oder
+Frostquelle. Mit Bewegungssensor, sanftem Öffnen oder Zufallsverzögerung bleibt
+es beim bisherigen Verhalten ohne Nachholen nach einem Neustart.
+
+**Wichtig für Schlafräume:** Home Assistant kann die verpasste Fahrt nicht von
+einem absichtlich geschlossenen Rollladen unterscheiden. Wenn du ihn vor einem
+Neustart von Hand geschlossen hast, kann er sich im Zeitfenster wieder öffnen.
+Lass die Option aus, wenn er in diesem Fall unten bleiben soll.
+
 ### Abends schließen: Helfer, feste Uhrzeit oder Sonnenhöhe
 
 Die **Quelle des Nachtmodus** legt fest, was die Nacht beginnen lässt:
