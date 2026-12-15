@@ -56,11 +56,12 @@ Positionsverläufe und den Trace der Automation (Trigger, gewählte Zweige) aus.
 
 ## Was geprüft wird
 
-Rund 90 Fälle in diesen Gruppen: Nachtmodus (schließen, Zielposition, offenes/gekipptes Fenster; Quelle
+Die Fälle decken folgende Gruppen ab: Nachtmodus (schließen, Zielposition, offenes/gekipptes Fenster; Quelle
 Helfer, feste Uhrzeit oder Sonnenhöhe mit frühester/spätester Uhrzeit),
 Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen erzwingen“, Großschreibung,
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
-(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung, „Spätestens öffnen um“, Zufallsversatz, Uhrzeit an freien Tagen), Sonnenschutz (Start, Ende, manueller Eingriff,
+(Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung mit Schalter oder Datum im Text-Helfer,
+„Spätestens öffnen um“, Zufallsversatz, Uhrzeit an freien Tagen), Sonnenschutz (Start, Ende, manueller Eingriff,
 Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung, Dauer für manuelle Eingriffe), Sonnenheizen,
 Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
 beim Schließen, Erinnerungen, Zusatz-Dienste) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
@@ -99,8 +100,9 @@ und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts pass
   Minuten (5 Minuten = 5 Sekunden), damit der Fall das Ablaufen abwarten kann. Gemessen wird weiter ab
   `last_updated` des Rollladens.
 - **Tageswechsel (00:00 Uhr):** Der feste Mitternachts-Trigger (Zurücksetzen des
-  Bewegungs-Tagesmerkers) wird in der Blueprint-Kopie durch das Event `bp_test_midnight` ersetzt,
-  das der Fall selbst auslöst. Grenze wie beim Tick: der `time`-Trigger selbst ist nicht geprüft.
+  Bewegungs-Tagesmerkers beim Schalter) wird in der Blueprint-Kopie durch das Event `bp_test_midnight` ersetzt,
+  das der Fall selbst auslöst. Beim Text-Helfer setzt der Test das Datum von gestern.
+  Grenze wie beim Tick: der `time`-Trigger selbst ist nicht geprüft.
 - **Wochentag (Uhrzeit an freien Tagen):** `now().weekday()` liest in der Blueprint-Kopie zuerst den
   Test-Zustand `sensor.bptest_weekday` (0 = Montag … 6 = Sonntag), sonst gilt der echte Wochentag. Weil
   das für alle Automationen der Testinstanz gilt, laufen die Fälle mit festem Wochentag seriell und setzen
