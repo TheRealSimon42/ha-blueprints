@@ -1210,6 +1210,22 @@ blueprint:
               step: 1
               mode: slider
               unit_of_measurement: "%"
+        night_position_down_only:
+          name: Nacht-Zielposition nur abwärts anfahren
+          description: >
+            Steht der Rollladen schon auf der Nacht-Zielposition oder tiefer,
+            bleibt er dort. Das gilt auch beim Nachholen und bei gekipptem
+            Fenster, wenn dafür die Nacht-Zielposition gewählt ist.
+            Öffnungen bei offenem Kontakt und Lüftungspositionen bleiben
+            möglich. Ohne Positionsangabe schließt der Rollladen wie bisher
+            ganz. Aus = auch von unten zur Nacht-Zielposition fahren.
+          default: false
+          visible:
+            field: night_position
+            operator: not_eq
+            value: 0
+          selector:
+            boolean: {}
         night_ventilation_position:
           name: Nachtposition bei offenem Fenster
           description: >
@@ -1703,6 +1719,7 @@ variables:
       {{ false }}
     {% endif %}
   night_position: !input night_position
+  night_position_down_only: !input night_position_down_only
   night_ventilation_position: !input night_ventilation_position
   night_position_when_tilted: !input night_position_when_tilted
   frost_temp_sensor: !input frost_temp_sensor
@@ -2117,6 +2134,14 @@ actions:
                   - if:
                       - "{{ night_position | int(0) > 0 and state_attr(cover_entity, 'current_position') is not none }}"
                     then:
+                      # Bei jedem Nachtziel direkt vor dem Befehl prüfen, auch nach
+                      # dem Lüften. Eine mögliche Türöffnung bleibt erhalten, wenn der
+                      # Kontakt offen oder unklar ist (auch mit „Öffnen wie Kippen“).
+                      - condition: &night_position_allowed >-
+                          {{ not night_position_down_only
+                             or state_attr(cover_entity, 'current_position') | float(-1) > night_position | int(0)
+                             or (window_sensor is string
+                                 and (states(window_sensor) | lower) not in ['off', 'closed', 'tilted']) }}
                       - action: cover.set_cover_position
                         target:
                           entity_id: !input cover
@@ -2668,6 +2693,7 @@ actions:
               - if:
                   - "{{ night_position | int(0) > 0 and state_attr(cover_entity, 'current_position') is not none }}"
                 then:
+                  - condition: *night_position_allowed
                   - action: cover.set_cover_position
                     target:
                       entity_id: !input cover
@@ -2793,6 +2819,7 @@ actions:
                   - if:
                       - "{{ night_position | int(0) > 0 and state_attr(cover_entity, 'current_position') is not none }}"
                     then:
+                      - condition: *night_position_allowed
                       - action: cover.set_cover_position
                         target:
                           entity_id: !input cover
@@ -3472,6 +3499,7 @@ actions:
               - if:
                   - "{{ night_position | int(0) > 0 and state_attr(cover_entity, 'current_position') is not none }}"
                 then:
+                  - condition: *night_position_allowed
                   - action: cover.set_cover_position
                     target:
                       entity_id: !input cover
@@ -3548,6 +3576,7 @@ actions:
                       - if:
                           - "{{ night_position | int(0) > 0 and state_attr(cover_entity, 'current_position') is not none }}"
                         then:
+                          - condition: *night_position_allowed
                           - action: cover.set_cover_position
                             target:
                               entity_id: !input cover
@@ -3703,6 +3732,7 @@ actions:
                       - if:
                           - "{{ night_position | int(0) > 0 and state_attr(cover_entity, 'current_position') is not none }}"
                         then:
+                          - condition: *night_position_allowed
                           - action: cover.set_cover_position
                             target:
                               entity_id: !input cover
