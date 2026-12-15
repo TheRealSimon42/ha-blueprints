@@ -62,7 +62,7 @@ Fenster-Interaktion (öffnen/kippen, Zurückfahren, Zeitfenster, „Schließen e
 „Öffnen wie Kippen“), Sturmschutz (Wetter-Entität, Panzer-Modus, erzwingen), Frostschutz, Morgens öffnen
 (Uhrzeit, Nachtmodus-Vorrang, Nachholen, Bewegung mit Schalter oder Datum im Text-Helfer,
 „Spätestens öffnen um“, Zufallsversatz, Uhrzeit an freien Tagen), Sonnenschutz (Start, Ende, manueller Eingriff,
-Nachführen, Hysterese, Wetterlage, Freigabe-Entität, Blendschutz, Glas-Kalibrierung, Dauer für manuelle Eingriffe), Sonnenheizen,
+Nachführen, Hysterese, Wetterlage, Lux-Sensor mit Quellenwechsel und Ausfall, Freigabe-Entität, Blendschutz, Glas-Kalibrierung, Dauer für manuelle Eingriffe), Sonnenheizen,
 Pausieren, Notfall-Öffnen, Benachrichtigungen (Empfänger der Fenster-offen-Meldung, „Nur anwesend“, Abräumen
 beim Schließen, Erinnerungen, Zusatz-Dienste) und ein Lauf mit nur dem Pflichtfeld, bei dem das HA-Log frei von Warnungen
 und Fehlern sein muss. Mehrere Fälle sind Negativproben („es darf nichts passieren“) oder Gegenproben.
