@@ -408,6 +408,43 @@ Aufsetz-Punkt ermitteln = Rollladen langsam herunterfahren, bis der Lichtspalt u
 gerade verschwindet. Netter Nebeneffekt: Die Beschattung fährt dann nie unter den
 Aufsetz-Punkt — die Lamellen bleiben immer offen.
 
+### Sonnenschutz nach Helligkeit oder Wetterlage
+
+Wähle im Sonnenschutz einen **Helligkeitssensor** aus, der Lux meldet. Bei
+den Standardwerten beginnt die Beschattung ab 10.000 lx. Sinkt die Helligkeit,
+hält der Rollladen seine Position, bis der Sensor 8.000 lx oder weniger meldet.
+Dann endet die Beschattung. Den Abstand von 2.000 lx kannst du als Hysterese
+einstellen. Wähle ihn kleiner als die Startschwelle. Bei einem Startwert
+von 500 lx und 2.000 lx Hysterese endet die Beschattung durch Helligkeit
+erst bei 0 lx. Stellst du 100 lx Hysterese ein, endet sie schon bei 400 lx.
+Bei einer Hysterese von 0 endet die Beschattung unterhalb der Startschwelle.
+
+Mit ausgewählten Wetterlagen gilt **Helligkeit oder Wetter**. So darf der
+Rollladen auch bei gemeldeter Bewölkung beschatten, wenn vor Ort die Sonne
+scheint. Umgekehrt reicht eine passende Wetterlage, etwa „sonnig“, auch bei
+niedrigem Messwert. Beim Wechsel der Quelle läuft die Beschattung weiter.
+Für das Ende durch diesen Filter muss es dunkel genug sein und die Wetterlage
+seit über zehn Minuten unverändert unpassend sein.
+
+- Ohne Wetter-Entität oder ohne ausgewählte Wetterlagen zählt nur der Lux-Wert.
+- Fällt eine Quelle aus, entscheidet die verbleibende. Liefert bei gewähltem
+  Lux-Sensor keine Quelle brauchbare Werte, startet der Filter keine Beschattung,
+  führt sie nicht nach und beendet sie auch nicht. Ein ungültiger oder negativer
+  Lux-Wert zählt als Ausfall.
+- Lässt du den Helligkeitssensor leer, bleibt das bisherige Verhalten erhalten.
+  Bei fehlender Wetterinformation lässt der Wetterfilter die Beschattung zu.
+
+Sonnenstand, Zeitfenster, Temperatur und eine zusätzliche Freigabe gelten
+weiterhin. Ohne Wetter-Entität brauchst du also einen Temperatursensor oder
+den Blendschutz. Die Prüfung erfolgt alle fünf Minuten. Sonnenheizen bleibt
+unverändert.
+
+Mit ausgewähltem Helligkeitssensor blockiert ein unklarer Fensterkontakt
+Start und Nachführen. Ein niedrigeres Endziel wird bei eingerichtetem Kontakt
+nur angefahren, wenn dieser geschlossen meldet. Bei offener Tür können
+„Beschattung erzwingen“ und „Öffnen wie Kippen behandeln“ weiterhin eine
+Beschattung erlauben. Lass beide Optionen bei Terrassentüren aus.
+
 ### Freigabe-Entität: PV, Helligkeit & Co. an die Beschattung koppeln
 
 Mit der **Freigabe-Entität** kannst du eine zusätzliche Bedingung für die
@@ -422,7 +459,8 @@ sofern auch die übrigen Bedingungen erfüllt sind. Am Blockende gilt die gleich
 Wartezeit wie bei anderen Freigaben. Soll die Beschattung jeden Tag zur gleichen
 Zeit ohne diese Wartezeit enden, nutze das [Zeitfenster](#zeitfenster-für-die-beschattung).
 
-Für PV-Leistung oder Helligkeit kannst du einen Binärsensor auswählen.
+Wenn die Helligkeit zusätzlich zur Wetterlage passen muss, verwende einen
+Binärsensor als Freigabe. Das geht auch für PV-Leistung.
 Zwei Beispiele als Template-Binärsensor in der `configuration.yaml`:
 
 ```yaml
@@ -780,7 +818,7 @@ kleine Automation.
 
 **Beschattung gegen Blendung, auch wenn es draußen kühl ist?** Im Sonnenschutz
 "Unabhängig von der Außentemperatur beschatten (Blendschutz)" aktivieren. Dann zählt
-nur noch, ob die Sonne ins Fenster scheint; Wetterlagen-Filter und Freigabe-Entität
+weiterhin der Sonnenstand. Helligkeits- und Wetterfilter sowie die Freigabe-Entität
 gelten weiter (z. B. nur bei "sonnig" oder nur bei Anwesenheit am Schreibtisch). Nicht
 mit Sonnenheizen am selben Fenster kombinieren.
 

@@ -4,7 +4,7 @@ blueprint:
     Steuert einen einzelnen Rollladen anhand "seines" Fensters: morgendliches Öffnen,
     Reaktion auf gekippte/geöffnete Fenster inkl. Rückfahr-Logik, Nachtmodus, Sturmschutz,
     automatische Beschattung anhand des Sonnenstands (Sonnenschutz, optional mit Filter
-    nach Wetterlage), Sonnenheizen (das Gegenteil: öffnet in der Heizperiode
+    nach Wetterlage oder Helligkeit), Sonnenheizen (das Gegenteil: öffnet in der Heizperiode
     heruntergelassene/vergessene Rollläden bei Sonne und Kälte) sowie ein Moskito-Modus,
     der beim Öffnen des Fensters nach Sonnenuntergang die Lichter im Raum ausschaltet.
 
@@ -506,16 +506,64 @@ blueprint:
           selector:
             entity:
               domain: input_boolean
+        shading_illuminance_sensor:
+          name: Helligkeitssensor (optional)
+          description: >
+            Ein Sensor in Lux. Die Beschattung kann starten, wenn es hell
+            genug ist oder eine ausgewählte Wetterlage zutrifft. Sonnenstand,
+            Temperatur und Freigabe gelten weiter. Fällt eine Quelle aus,
+            zählt die andere. Ohne gültige Werte hält dieser Filter die
+            aktuelle Position. Leer lassen für das bisherige Verhalten.
+          default: []
+          visible:
+            field: shading_enabled
+            value: true
+          selector:
+            entity:
+              domain: sensor
+              device_class: illuminance
+        shading_illuminance_threshold:
+          name: Helligkeit für die Beschattung
+          description: >
+            Ab diesem Messwert darf die Beschattung beginnen und der Sonne
+            folgen. Gilt nur mit ausgewähltem Helligkeitssensor.
+          default: 10000
+          visible:
+            field: shading_enabled
+            value: true
+          selector:
+            number:
+              min: 1
+              max: 200000
+              step: 1
+              mode: box
+              unit_of_measurement: lx
+        shading_illuminance_hysteresis:
+          name: Helligkeits-Hysterese
+          description: >
+            So weit muss der Messwert unter die Schwelle sinken, damit die
+            Beschattung endet. Bei 10.000 lx und 2.000 lx Hysterese endet
+            sie bei 8.000 lx, sofern keine passende Wetterlage sie weiter
+            erlaubt. Wähle einen kleineren Abstand als die Schwelle, sonst
+            endet die Beschattung durch Helligkeit erst bei 0 lx.
+          default: 2000
+          visible:
+            field: shading_enabled
+            value: true
+          selector:
+            number:
+              min: 0
+              max: 200000
+              step: 1
+              mode: box
+              unit_of_measurement: lx
         shading_weather_states:
           name: Wetterlagen für Beschattung (optional)
           description: >
-            Beschattet wird nur, wenn die Wetter-Entität (siehe Sturmschutz weiter
-            unten) eine dieser Wetterlagen meldet — praktisch, um z.B. bei "bewölkt"
-            trotz rechnerisch passendem Sonnenstand nicht unnötig zu beschatten.
-            Leer lassen, um die Wetterlage zu ignorieren (Standardverhalten wie
-            bisher — nur Sonnenstand und Temperatur zählen). Ohne gesetzte
-            Wetter-Entität wird dieser Filter ignoriert, auch wenn hier Werte
-            ausgewählt sind.
+            Wähle die Wetterlagen aus, bei denen beschattet werden darf.
+            Mit Helligkeitssensor genügt auch ein ausreichend hoher Lux-Wert.
+            Ohne Wetter-Entität (siehe Sturmschutz) oder ohne Auswahl bleibt
+            die Wetterlage unberücksichtigt.
           default: []
           visible:
             field: shading_enabled
@@ -1769,6 +1817,9 @@ variables:
   min_move_interval: !input min_move_interval
   force_shading: !input force_shading
   shading_weather_states: !input shading_weather_states
+  shading_illuminance_sensor: !input shading_illuminance_sensor
+  shading_illuminance_threshold: !input shading_illuminance_threshold
+  shading_illuminance_hysteresis: !input shading_illuminance_hysteresis
   shading_time_from: !input shading_time_from
   shading_time_until: !input shading_time_until
   solar_heating_status_helper: !input solar_heating_status_helper
@@ -2898,27 +2949,31 @@ actions:
                 {% else %}
                   false
                 {% endif %}
-              # Wetterlagen-Filter: ohne Auswahl (leer) immer erlaubt (Altverhalten,
-              # rein auf Sonnenstand/Temperatur basierend); ohne gesetzte Wetter-Entität
-              # oder bei unavailable/unknown ebenfalls erlaubt (Filter kann nicht
-              # ausgewertet werden und soll die Beschattung dann nicht lahmlegen)
-              weather_ok: >-
-                {{ shading_weather_states | length == 0
-                   or not (weather_entity is string)
-                   or states(weather_entity) in ['unknown', 'unavailable']
-                   or states(weather_entity) in shading_weather_states }}
-              # Beenden nur bei STABIL schlechter Wetterlage (>= 10 Minuten unverändert):
-              # Wetterzustände flattern gern (bewölkt <-> teilweise bewölkt) — ohne diese
-              # Trägheit würde der Rollladen im 5-Minuten-Takt voll auf- und zufahren.
-              # Bewusster Trade-off: Flattert das Wetter zwischen zwei NICHT erlaubten
-              # Lagen (z.B. rainy <-> pouring), bleibt last_changed jung und dieses
-              # Ende greift nicht — dann beenden Sonnenstand/Temperatur die Beschattung
+              # Ohne Lux-Sensor bleibt der Wetterfilter bei Ausfall durchlässig.
+              # Mit Sensor braucht es für Start und Nachführen eine positive
+              # Meldung. Nicht erreichbare Quellen zählen in keine Richtung.
+              lux_enabled: "{{ shading_illuminance_sensor is string and shading_illuminance_sensor | length > 0 }}"
+              lux_now: >-
+                {% set value = states(shading_illuminance_sensor) if lux_enabled else none -%}
+                {{ value | float if is_number(value) and value | float >= 0 else none }}
+              weather_available: >-
+                {{ shading_weather_states | length > 0 and weather_entity is string
+                   and weather_entity | length > 0 and has_value(weather_entity) }}
+              shading_light_ok: >-
+                {{ (not lux_enabled and not weather_available)
+                   or (weather_available and states(weather_entity) in shading_weather_states)
+                   or (lux_now is number and lux_now >= shading_illuminance_threshold) }}
+              # Ein Ende braucht von allen verfügbaren Quellen ein Nein.
+              # Bei wechselnden Wetterlagen beginnt die Wartezeit von vorn.
               weather_bad_stable: >-
-                {{ shading_weather_states | length > 0
-                   and weather_entity is string
-                   and states(weather_entity) not in ['unknown', 'unavailable']
-                   and states(weather_entity) not in shading_weather_states
+                {{ weather_available and states(weather_entity) not in shading_weather_states
                    and (as_timestamp(now()) - as_timestamp(states[weather_entity].last_changed)) > 600 }}
+              shading_light_low: >-
+                {{ (weather_available or lux_now is number)
+                   and (not weather_available or weather_bad_stable)
+                   and (lux_now is not number
+                        or (lux_now < shading_illuminance_threshold
+                            and lux_now <= [0, shading_illuminance_threshold - shading_illuminance_hysteresis] | max)) }}
               # Freigabe-Entität (PV, Lux, Anwesenheit, …): ohne gesetzte Entität
               # immer erlaubt; bei unavailable startet nichts Neues (kein is_state-
               # Treffer), eine laufende Beschattung läuft aber weiter
@@ -2946,7 +3001,11 @@ actions:
               - conditions:
                   - "{{ sun_in_window and (shading_ignore_temperature or outdoor_temp >= shading_temp_threshold) }}"
                   - "{{ storm_ok }}"
-                  - "{{ weather_ok }}"
+                  - "{{ shading_light_ok }}"
+                  # Ein unklarer Kontakt gibt keine neue Lux-Fahrt frei.
+                  - >-
+                    {{ not lux_enabled or window_sensor is not string
+                       or (states(window_sensor) | lower) in ['off', 'closed', 'tilted', 'on', 'open'] }}
                   - "{{ enable_ok }}"
                   - "{{ shading_time_ok }}"
                   - "{{ not night_mode_on }}"
@@ -3038,7 +3097,7 @@ actions:
                     {{ (not sun_in_window)
                        or (not shading_ignore_temperature and temp_available
                            and outdoor_temp <= (shading_temp_threshold - shading_temp_hysteresis))
-                       or weather_bad_stable
+                       or shading_light_low
                        or enable_off_stable
                        or not shading_time_ok }}
                   - "{{ not night_mode_on }}"
@@ -3061,6 +3120,16 @@ actions:
                           {{ none }}
                         {% endif %}
                   - if:
+                      # Ein niedrigeres Endziel darf die offene Tür nicht
+                      # versperren, wenn der Helligkeitsfilter greift.
+                      - >-
+                        {{ not lux_enabled
+                           or (shading_end_target is number and shading_end_target != current_position
+                               and (shading_end_target == 100
+                                    or (current_position >= 0
+                                        and (shading_end_target > current_position
+                                             or window_sensor is not string
+                                             or (states(window_sensor) | lower) in ['off', 'closed'])))) }}
                       - >-
                         {{ not frost_active
                            or (shading_end_target is number and shading_end_target != current_position) }}

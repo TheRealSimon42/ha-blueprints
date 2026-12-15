@@ -135,6 +135,7 @@ class Ctx:
         self.win = "binary_sensor.win_%d" % i  # binärer Kontakt (on/off)
         self.win3 = "sensor.win3_%d" % i  # Drei-Zustands-Sensor (open/tilted/closed)
         self.weather = "weather.w_%d" % i
+        self.lux = "sensor.lux_%d" % i
         self.temp = "sensor.temp_%d" % i
         self.frost = "sensor.frost_%d" % i
         self.smoke = "binary_sensor.smoke_%d" % i
@@ -1262,6 +1263,149 @@ def case_shading_weather_filter(t: Ctx) -> None:
     t.tick()
     t.expect_stays(100, 5)
     t.expect_state(t.shade, "off")
+
+
+def _shading_lux(t: Ctx, lux: str, weather: Optional[str] = None, contact: str = "off", **extra) -> None:
+    t.virtual(t.win, contact)
+    t.virtual(t.temp, "28")
+    t.virtual(t.lux, lux)
+    t.set_cover(100)
+    if weather is not None:
+        t.virtual(t.weather, weather)
+        extra.update(weather_entity=t.weather, shading_weather_states=["sunny"])
+    t.install(**_shading_inputs(t, shading_illuminance_sensor=t.lux, **extra))
+
+
+def _expect_shading_holds(t: Ctx, position: int, state: str) -> None:
+    mark = t.now_marker()
+    t.tick()
+    t.expect_stays(position, 3)
+    t.expect_state(t.shade, state)
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+    if "FEHLER" in t.ha.trace_report(t.auto_id):
+        t._fail("Fehler im Trace beim Prüfen des Helligkeitsfilters")
+
+
+@case(ticks=True)
+def case_shading_lux_no_weather(t: Ctx) -> None:
+    """Ohne Wetter-Entität zählt nur Lux, auch mit gewählten Wetterlagen. Eigene Schwelle und Hysterese."""
+    _shading_lux(t, "4999", shading_weather_states=["sunny"],
+                 shading_illuminance_threshold=5000, shading_illuminance_hysteresis=500)
+    _expect_shading_holds(t, 100, "off")
+    t.virtual(t.lux, "5000")
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[1]), tol=1)
+    t.virtual(t.lux, "4501")
+    _expect_shading_holds(t, t.position(), "on")
+    t.virtual(t.lux, "4500")
+    t.tick()
+    t.expect_position(100)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_lux_low_threshold(t: Ctx) -> None:
+    """Bei 500 lx Start und 2.000 lx Hysterese liegt das Ende bei 0 lx."""
+    _shading_lux(t, "500", shading_illuminance_threshold=500)
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1)
+    t.virtual(t.lux, "1")
+    _expect_shading_holds(t, t.position(), "on")
+    t.virtual(t.lux, "0")
+    t.tick()
+    t.expect_position(100)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_lux_zero_hysteresis(t: Ctx) -> None:
+    """Bei Hysterese 0 startet der Grenzwert die Beschattung. Erst darunter endet sie."""
+    _shading_lux(t, "10000", shading_illuminance_hysteresis=0)
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1)
+    t.tick()
+    t.expect_state(t.shade, "on", hold=2)
+    t.virtual(t.lux, "9999")
+    t.tick()
+    t.expect_position(100)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_lux_sources_switch(t: Ctx) -> None:
+    """Von hell bei Wolken zu dunkel bei Sonne. Die Beschattung führt ohne Unterbrechung nach."""
+    _shading_lux(t, "10000", "cloudy", shading_min_change=1, shading_override_threshold=50)
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1)
+    t.virtual(t.lux, "100")
+    t.virtual(t.weather, "sunny")
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[1]), tol=1)
+    t.expect_state(t.shade, "on")
+    t.virtual(t.weather, "unavailable")  # jetzt entscheidet allein der dunkle Sensor
+    t.tick()
+    t.expect_position(100)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_lux_outage(t: Ctx) -> None:
+    """Ausfall beider Quellen gibt keine Freigabe und beendet eine laufende Beschattung nicht."""
+    _shading_lux(t, "unavailable", "unknown")
+    _expect_shading_holds(t, 100, "off")
+    t.virtual(t.weather, "sunny")
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[1]), tol=1)
+    t.virtual(t.weather, "unavailable")
+    t.virtual(t.lux, "kein Messwert")
+    _expect_shading_holds(t, t.position(), "on")
+    t.virtual(t.lux, "8000")
+    t.tick()
+    t.expect_position(100)
+    t.expect_state(t.shade, "off")
+
+
+@case(ticks=True)
+def case_shading_lux_legacy(t: Ctx) -> None:
+    """Ohne Lux-Sensor lässt eine ausgefallene Wetterquelle die Beschattung wie bisher zu."""
+    t.virtual(t.win, "off")
+    t.virtual(t.temp, "28")
+    t.virtual(t.weather, "unavailable")
+    t.set_cover(100)
+    t.install(**_shading_inputs(t, weather_entity=t.weather, shading_weather_states=["sunny"]))
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[0]), tol=1)
+    t.expect_state(t.shade, "on")
+
+
+@case(ticks=True)
+def case_shading_lux_gate(t: Ctx) -> None:
+    """Helles Licht ersetzt weder die zusätzliche Freigabe noch die Temperaturbedingung."""
+    _shading_lux(t, "50000", "cloudy", shading_enable_entity=t.pause)
+    _expect_shading_holds(t, 100, "off")
+    t.virtual(t.temp, "18")
+    t.turn_on(t.pause)
+    _expect_shading_holds(t, 100, "off")
+    t.virtual(t.temp, "28")
+    t.tick()
+    t.expect_position(shading_target(*SUN_PHASES[1]), tol=1)
+
+
+@case(ticks=True)
+def case_shading_lux_door(t: Ctx) -> None:
+    """Ein heller Sensor fährt bei offener Tür und bei fehlender Kontaktmeldung nicht herunter."""
+    _shading_lux(t, "50000", contact="on")
+    _expect_shading_holds(t, 100, "off")
+    t.virtual(t.win, "unavailable")
+    _expect_shading_holds(t, 100, "off")
+
+
+@case(ticks=True)
+def case_shading_lux_end_open(t: Ctx) -> None:
+    """Das Ende per Lux senkt bei offener Tür nicht auf eine niedrigere Endposition ab."""
+    t.turn_on(t.shade)
+    _shading_lux(t, "100", contact="on", shading_end_position=60)
+    _expect_shading_holds(t, 100, "off")
 
 
 @case(ticks=True)
