@@ -46,7 +46,7 @@ CONFIG_DIR = REPO / "tests" / (".ha-config" if CONTAINER == DEFAULT_CONTAINER el
 IMAGE = os.environ.get("BPTEST_IMAGE", "ghcr.io/home-assistant/home-assistant:stable")
 PORT = int(os.environ.get("BPTEST_PORT", "18126"))
 HOST = "127.0.0.1"
-RIGS = 144  # Anzahl vorbereiteter, voneinander unabhängiger Prüfstände (Rigs)
+RIGS = 152  # Anzahl vorbereiteter, voneinander unabhängiger Prüfstände (Rigs)
 
 
 class HAError(RuntimeError):
