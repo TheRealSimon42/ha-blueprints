@@ -610,6 +610,11 @@ bzw. gekippt ist (beide Zeiten getrennt einstellbar). Auf dem Handy trägt sie
 einen "Rollladen schließen"-Knopf und verschwindet von selbst, sobald das Fenster
 geschlossen wird.
 
+Bei einem binären Fensterkontakt ist nur die Wartezeit für „offen“ relevant.
+„Öffnen wie Kippen behandeln“ ändert die Fahrt des Rollladens, die Meldung
+lautet weiterhin „Fenster offen“. Die separate Wartezeit für „gekippt“ greift
+bei einem Sensor, der tatsächlich `tilted` oder `Tilted` meldet.
+
 **Erinnerungen:** Ist "Erinnerung alle X Min. wiederholen" größer als 0, kommt die
 Meldung erneut, solange das Fenster in derselben Stellung bleibt — höchstens so oft
 wie unter "Maximale Anzahl Erinnerungen" eingestellt. Beispiel: offen nach 45

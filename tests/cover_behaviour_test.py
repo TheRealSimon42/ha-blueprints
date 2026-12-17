@@ -2168,6 +2168,51 @@ def _expect_recipients(t: Ctx, got: List[str], expected: List[str]) -> None:
         t._fail("Benachrichtigt wurden %s, erwartet %s" % (got, sorted(expected)))
 
 
+def _expect_window_title(t: Ctx, mark: float, title: str) -> None:
+    t._wait(lambda: bool(_notified(t, mark)), NOTIFY_DELAY + 10, title)
+    titles = [d.get("title") for n, d in t.ha.pushes_since(mark) if n.startswith("phone %d " % t.idx)]
+    if titles != [title]:
+        t._fail("Benachrichtigung %r, erwartet %r" % (titles, [title]))
+
+
+@case()
+def case_notify_tilt_binary_contact(t: Ctx) -> None:
+    """#145: Ein Binärkontakt meldet offen, auch mit „Öffnen wie Kippen behandeln“."""
+    (phone,) = _phones(t, "home")
+    t.virtual(t.win, "off")
+    t.install(window_sensor=t.win, notification_device=[phone["device_id"]], treat_open_as_tilted=True)
+    mark = t.now_marker()
+    t.virtual(t.win, "on")
+    _expect_window_title(t, mark, "Fenster offen")
+    mark = t.now_marker()
+    t.virtual(t.win, "off")
+    t._wait(lambda: bool(_notified(t, mark, "clear_notification")), 10, "Meldung beim Schließen abräumen")
+    # Nur die Test-API kann einem binary_sensor diesen unmöglichen Zustand geben.
+    # So erkennen wir einen fälschlich registrierten reinen Kipp-Auslöser.
+    mark = t.now_marker()
+    t.virtual(t.win, "tilted")
+    time.sleep(NOTIFY_DELAY + 4)
+    _expect_recipients(t, _notified(t, mark), [])
+
+
+@case()
+def case_notify_tilt_three_states(t: Ctx) -> None:
+    """#145: Schließen bricht die Wartezeit ab, Tilted und tilted melden weiter gekippt."""
+    (phone,) = _phones(t, "home")
+    t.virtual(t.win3, "Closed")
+    t.install(window_sensor=t.win3, notification_device=[phone["device_id"]])
+    mark = t.now_marker()
+    t.virtual(t.win3, "Tilted")
+    time.sleep(1)
+    t.virtual(t.win3, "Closed")
+    time.sleep(NOTIFY_DELAY + 2)
+    _expect_recipients(t, _notified(t, mark), [])
+    for state, title in [("Tilted", "Fenster gekippt"), ("Open", "Fenster offen"), ("tilted", "Fenster gekippt")]:
+        mark = t.now_marker()
+        t.virtual(t.win3, state)
+        _expect_window_title(t, mark, title)
+
+
 @case()
 def case_notify_all_devices_by_default(t: Ctx) -> None:
     """Doku (Benachrichtigungen): ohne "Nur anwesend" geht die Fenster-offen-Meldung an alle Geräte, auch an Abwesende."""
