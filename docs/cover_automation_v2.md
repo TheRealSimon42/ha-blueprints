@@ -337,7 +337,9 @@ Nach der Wartezeit bewertet die Automation die Lage neu, statt blind zu fahren:
   entfällt das Öffnen, sonst führe der Rollladen hoch und beim nächsten Takt gleich
   wieder herunter.
 - **Sturm, Frostschutz, Position:** werden wie immer erst direkt vor der Fahrt geprüft,
-  also nach der Wartezeit.
+  also nach der Wartezeit. Fällt die Temperatur in dieser Zeit auf oder unter die
+  Frostschwelle, öffnet der Rollladen höchstens bis zur Frostgrenze. Steigt sie
+  wieder darüber, gilt die eingestellte Morgenposition.
 
 Abends gibt es (noch) keinen Zufallsversatz; der Nachtmodus schließt wie bisher sofort.
 
