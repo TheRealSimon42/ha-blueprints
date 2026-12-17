@@ -472,16 +472,20 @@ class HomeAssistant:
 
     # -- Automationen --------------------------------------------------------
     def install_automation(self, auto_id: str, alias: str, inputs: dict) -> str:
-        cfg = {"alias": alias, "description": "", "use_blueprint": {"path": "bptest/cover.yaml", "input": inputs}}
+        entity = "automation." + alias
+        # Beim Überschreiben kann HA noch die alte, aktive Automation anzeigen.
+        # Die Entity-ID bleibt gleich. Ein anderer Alias kennzeichnet die neue Konfiguration.
+        new_alias = alias + "_reload" if self.attr(entity, "friendly_name") == alias else alias
+        cfg = {"alias": new_alias, "description": "", "use_blueprint": {"path": "bptest/cover.yaml", "input": inputs}}
         with self._install_lock:  # die Konfigurations-API schreibt automations.yaml: seriell halten
             self.rest("POST", "/api/config/automation/config/" + auto_id, cfg)
-        entity = "automation." + alias
-        end = time.time() + 20
-        while time.time() < end:
-            if self.state(entity) not in ("<fehlt>",):
-                break
+        end = time.monotonic() + 20
+        while time.monotonic() < end:
+            current = self.try_state(entity) or {}
+            if current.get("state") == "on" and current["attributes"].get("friendly_name") == new_alias:
+                return entity
             time.sleep(0.2)
-        return entity
+        raise HAError("%s wurde mit Alias %r nicht aktiv" % (entity, new_alias))
 
     def remove_automation(self, auto_id: str) -> None:
         try:

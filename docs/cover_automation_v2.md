@@ -354,6 +354,13 @@ abreißen würden, entfallen. Schließen ist immer uneingeschränkt erlaubt; ein
 Hysterese braucht es nicht, weil nur einzelne Fahrten begrenzt werden und nichts
 zyklisch nachregelt.
 
+**Bei Sturm** fährt der Rollladen bei Frost nur dann zur Grenze, wenn er
+stillsteht und eine verlässliche Position darunter meldet. Bei einer Grenze
+von 85 % öffnet er von 84 % auf 85 %. Bei 85 % oder 97 % bleibt er stehen.
+Während einer Fahrt oder bei geschätzter oder ungültiger Position entfällt
+die Zielfahrt. Reine Auf/Zu-Geräte ohne Positionsangabe erhalten weiterhin
+den Öffnungsbefehl. Der Panzer-Modus und das Notfall-Öffnen bleiben unverändert.
+
 **Am Ende der Beschattung** begrenzt der Frostschutz nur das Öffnen. Bei einer
 Grenze von 90 % und einer Zielposition von 100 % öffnet ein Rollladen von 30 %
 auf 90 %. Steht er schon bei 95 %, bleibt er dort. Eine gewünschte Fahrt von
@@ -856,9 +863,11 @@ Automatik den Rollladen aus anderem Grund legitim bewegt hat.
 
 **Fährt der Rollladen auch, wenn er schon ganz offen oder zu ist?** Nein. Meldet er 0 %
 bzw. 100 %, spart sich die Automation den Fahrbefehl, weil manche Aktoren den Motor
-sonst kurz gegen die Endlage laufen lassen. Notfall-Öffnen, Sturmschutz und der
-"Rollladen schließen"-Knopf senden ihren Befehl immer. Das gilt auch für Rollläden, die
-ihre Position nicht melden oder nur schätzen.
+sonst kurz gegen die Endlage laufen lassen. Notfall-Öffnen, der
+"Rollladen schließen"-Knopf und die reinen Auf-/Zu-Befehle bei Sturm bleiben
+davon ausgenommen. Das gilt auch für Rollläden, die ihre Position nicht melden
+oder nur schätzen. Für die Fahrt zur Frostgrenze bei Sturm gelten die Regeln
+unter [Frostschutz](#frostschutz).
 
 **Der Rollladen fährt beim Nachführen ständig ein kleines Stück — geht das
 seltener?** Ja, mit zwei Einstellungen im Sonnenschutz-Abschnitt: "Minimale

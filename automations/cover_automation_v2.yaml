@@ -2090,7 +2090,7 @@ actions:
   # der Komfort-Zweige prüfen deshalb direkt vor der Fahrt die Position. Gefahren
   # wird trotzdem, wenn der Rollladen gerade läuft (die Position hinkt dann nach)
   # oder seine Stellung nur annimmt (assumed_state) bzw. gar nicht meldet.
-  # Notfall, Sturmschutz und der Notification-Knopf fahren immer
+  # Notfall, Auf/Zu bei Sturm und der Notification-Knopf senden den Befehl immer.
   # Pausier-Helfer: hält die AUTOMATIK an, mit fünf Ausnahmen — Notfall-Öffnen
   # (Sicherheit geht vor), Sturmschutz (Hardware-Schutz geht vor),
   # Benachrichtigungs-Aufräumen (bewegt nichts), der Notification-Knopf
@@ -2787,6 +2787,13 @@ actions:
               - if:
                   - "{{ frost_active and state_attr(cover_entity, 'current_position') is not none }}"
                 then:
+                  # Nur aufwärts. Während der Fahrt kann die Position nachhinken.
+                  - condition: >-
+                      {% set pos = state_attr(cover_entity, 'current_position') %}
+                      {{ states(cover_entity) in ['open', 'closed']
+                         and not state_attr(cover_entity, 'assumed_state')
+                         and pos is number and pos is not boolean
+                         and 0 <= pos < frost_max_position <= 100 }}
                   - action: cover.set_cover_position
                     target:
                       entity_id: !input cover
