@@ -811,6 +811,37 @@ def case_morning_random_delay_pause_cancels(t: Ctx) -> None:
     _blocked_during_delay(t, lambda: t.turn_on(t.pause), lambda: t.turn_off(t.pause), pause_boolean=[t.pause])
 
 
+def _frost_during_delay(t: Ctx, before: str, after: str, target: int) -> None:
+    """Der Temperaturwechsel muss nach Beginn und deutlich vor Ende der Wartezeit ankommen."""
+    for _ in range(6):
+        t.virtual(t.frost, before)
+        _, delay_end = _morning_with_delay(
+            t, morning_position=94, frost_temp_sensor=t.frost, frost_max_position=85
+        )
+        mark = t.now_marker()
+        t.virtual(t.frost, after)
+        margin = delay_end - t.ha.utc_now()
+        if margin >= 3:
+            t.expect_position(target, timeout=margin + 10)
+            _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), ["set_cover_position"])
+            return
+        # Bei zu kurzem Los erst den laufenden Versuch abschließen, dann neu würfeln.
+        _wait_run_stopped(t, set())
+    t._fail("Temperaturwechsel sechsmal zu spät für eine aussagekräftige Prüfung")
+
+
+@case(slow=True)
+def case_morning_random_delay_frost_starts(t: Ctx) -> None:
+    """Fällt die Temperatur während der Wartezeit auf die Frostschwelle, gilt die Begrenzung."""
+    _frost_during_delay(t, "10", "0", 85)
+
+
+@case(slow=True)
+def case_morning_random_delay_frost_ends(t: Ctx) -> None:
+    """Taut es während der Wartezeit, gilt wieder das eingestellte Morgenziel."""
+    _frost_during_delay(t, "-4", "5", 94)
+
+
 # serial: Mit eingeschaltetem Sonnenschutz (sonst blendet HA den Status-Helfer aus, er bleibt leer)
 # würde ein Test-Tick anderer Fälle den Beschattungs-Zweig dieser Automation mitlaufen lassen.
 # Geprüft wird die Neubewertung nach der Wartezeit: Status-Helfer seit Beginn der Wartezeit "an".

@@ -2454,8 +2454,9 @@ actions:
                 {% else %}
                   0
                 {% endif %}
-              # Frostschutz: Aufwärtsfahrt bei Frost auf die schonende
-              # Maximal-Position begrenzen (festgefrorener Panzer)
+              # Während der Zufallsverzögerung kann es frieren oder auftauen.
+              # Die Temperatur vor der Zielberechnung erneut auswerten.
+              frost_active: *frost_active
               morning_target: >-
                 {% if frost_active %}
                   {{ [morning_position | int(100), frost_max_position | int(100)] | min }}
