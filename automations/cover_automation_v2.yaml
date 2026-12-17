@@ -1024,7 +1024,11 @@ blueprint:
         solar_heating_position:
           name: Zielposition
           description: >
-            Position (in %), auf die der Rollladen beim Sonnenheizen geöffnet wird.
+            Position (in %), die der Rollladen beim Sonnenheizen anfährt.
+            Bei Frost wird nur das Öffnen begrenzt. Liegt das Ziel unter dem
+            Grenzwert "heruntergelassen", kann der Rollladen auch abwärts fahren.
+            ⚠️ Achtung: Aussperr-Gefahr! Das gilt auch bei geöffneter Tür.
+            Für reines Öffnen das Ziel mindestens so hoch wie den Grenzwert wählen.
           default: 100
           visible:
             field: solar_heating_enabled
@@ -3254,23 +3258,37 @@ actions:
                     {{ state_attr(cover_entity, 'current_position') is not none
                        and state_attr(cover_entity, 'current_position') | int(101) < solar_heating_min_position }}
                 sequence:
-                  # Helfer zuerst setzen: verhindert, dass ein manuelles Wieder-Runterfahren
-                  # im selben Zeitraum sofort erneut aufgedrängt wird (kein Ping-Pong)
-                  - action: input_boolean.turn_on
-                    target:
-                      entity_id: "{{ solar_heating_status_helper }}"
+                  # Frost begrenzt nur das Öffnen. Eine bewusst niedrigere
+                  # Zielposition bleibt erhalten, auch oberhalb der Frostgrenze.
+                  - variables:
+                      solar_target: >-
+                        {% set pos = state_attr(cover_entity, 'current_position') %}
+                        {% set goal = solar_heating_position | int(100) %}
+                        {% if not frost_active %}
+                          {{ goal if pos | float(-1) != goal else none }}
+                        {% elif states(cover_entity) not in ['open', 'closed']
+                                or state_attr(cover_entity, 'assumed_state')
+                                or pos is not number or pos is boolean
+                                or not (0 <= pos < solar_heating_min_position) %}
+                          {{ none }}
+                        {% elif pos > goal %}
+                          {{ goal }}
+                        {% elif pos < goal and pos < frost_max_position %}
+                          {{ [goal, frost_max_position] | min }}
+                        {% else %}
+                          {{ none }}
+                        {% endif %}
+                  - condition: "{{ solar_target is number }}"
                   - action: cover.set_cover_position
                     target:
                       entity_id: !input cover
                     data:
-                      # Sonnenheizen trifft naturgemäß auf kalte Morgen — bei Frost
-                      # nur bis zur schonenden Maximal-Position öffnen
-                      position: >-
-                        {% if frost_active %}
-                          {{ [solar_heating_position | int(100), frost_max_position | int(100)] | min }}
-                        {% else %}
-                          {{ solar_heating_position | int(100) }}
-                        {% endif %}
+                      position: "{{ solar_target }}"
+                  # Erst nach dem Fahrbefehl sperren. Ohne Fahrt darf der nächste
+                  # Tick z.B. nach dem Auftauen einen neuen Versuch machen.
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: "{{ solar_heating_status_helper }}"
                   # Wie beim Morgens-Öffnen: Öffnet Sonnenheizen während des Lüftens,
                   # ist die gemerkte Ausgangsposition veraltet — sonst fährt das
                   # Zurückfahren wieder zu, und der gesetzte Status-Helfer verhindert

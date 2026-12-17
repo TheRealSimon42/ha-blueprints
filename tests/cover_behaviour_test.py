@@ -1800,6 +1800,60 @@ def case_solar_heating_opens(t: Ctx) -> None:
     t.expect_state(t.heat, "on")
 
 
+def _solar_frost_tick(t: Ctx, start: int, goal: int = 100) -> float:
+    t.virtual(t.temp, "0")  # genau auf der Frost-Schwelle
+    t.set_cover(start)
+    t.install(
+        solar_heating_enabled=True, solar_heating_status_helper=t.heat, solar_heating_min_position=95,
+        solar_heating_position=goal, shading_temp_sensor=t.temp, morning_enabled=False,
+        frost_temp_sensor=t.temp, frost_max_position=85,
+    )  # fmt: skip
+    mark = t.now_marker()
+    t.tick()
+    t._wait(lambda: bool(_run_ids(t)), 10, "Sonnenheizen ausgelöst")
+    return mark
+
+
+@case(ticks=True)
+def case_solar_frost_never_reverses(t: Ctx) -> None:
+    """Frost darf das Öffnen nicht umkehren. Nach dem Auftauen kann Sonnenheizen noch starten."""
+    mark = _solar_frost_tick(t, 94)
+    t.expect_stays(94)
+    t.expect_state(t.heat, "off")
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+    t.virtual(t.temp, "3")
+    t.tick()
+    t.expect_position(100)
+    t.expect_state(t.heat, "on")
+
+
+@case(ticks=True)
+def case_solar_frost_at_limit(t: Ctx) -> None:
+    """Genau auf der Frostgrenze bleiben Motor und Sonnenheiz-Helfer aus."""
+    mark = _solar_frost_tick(t, 85)
+    t.expect_stays(85)
+    t.expect_state(t.heat, "off")
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), [])
+
+
+@case(ticks=True)
+def case_solar_frost_below_limit(t: Ctx) -> None:
+    """Einen Prozentpunkt unter der Frostgrenze öffnet Sonnenheizen bis zur Grenze."""
+    mark = _solar_frost_tick(t, 84)
+    t.expect_position(85)
+    t.expect_state(t.heat, "on")
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), ["set_cover_position"])
+
+
+@case(ticks=True)
+def case_solar_frost_keeps_lower_goal(t: Ctx) -> None:
+    """Eine gewollte Abwärtsfahrt endet am eingestellten Ziel, auch oberhalb der Frostgrenze."""
+    mark = _solar_frost_tick(t, 94, goal=90)
+    t.expect_position(90)
+    t.expect_state(t.heat, "on")
+    _expect_calls(t, t.ha.cover_calls_since(mark, t.cover), ["set_cover_position"])
+
+
 # ---- Pausieren / Notfall / Öffnen wie Kippen ----------------------------------------------------
 @case()
 def case_pause_holds_night_until_end(t: Ctx) -> None:

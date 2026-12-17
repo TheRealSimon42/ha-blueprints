@@ -363,6 +363,19 @@ Während einer Fahrt oder bei geschätzter oder ungültiger Position entfällt
 die Zielfahrt. Reine Auf/Zu-Geräte ohne Positionsangabe erhalten weiterhin
 den Öffnungsbefehl. Der Panzer-Modus und das Notfall-Öffnen bleiben unverändert.
 
+**Beim Sonnenheizen** begrenzt Frost nur die Aufwärtsfahrt. Mit dem Grenzwert
+„heruntergelassen“ bei 95 %, Ziel 100 % und Frostgrenze 85 % öffnet der
+Rollladen von 84 % auf 85 %. Bei 85 % oder 94 % bleibt er stehen. Auch bei
+laufendem Motor oder unzuverlässiger Position entfällt bei Frost die Fahrt.
+Ohne Fahrbefehl bleibt der Status-Helfer aus. Nach dem Auftauen kann das
+Sonnenheizen bei der nächsten Prüfung öffnen.
+
+Wählst du ein Ziel unter dem Grenzwert „heruntergelassen“, kann der Rollladen
+auch abwärts fahren. Von 94 % auf 90 % fährt er dann genau bis 90 %, selbst
+bei einer Frostgrenze von 85 %. ⚠️ **Aussperr-Gefahr!** Das gilt auch bei
+geöffneter Tür. Wenn er nur öffnen soll, wähle das Ziel mindestens so hoch
+wie den Grenzwert.
+
 **Am Ende der Beschattung** begrenzt der Frostschutz nur das Öffnen. Bei einer
 Grenze von 90 % und einer Zielposition von 100 % öffnet ein Rollladen von 30 %
 auf 90 %. Steht er schon bei 95 %, bleibt er dort. Eine gewünschte Fahrt von
