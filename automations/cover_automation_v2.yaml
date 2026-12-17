@@ -1959,6 +1959,8 @@ triggers:
     for:
       minutes: !input notification_timeout_tilted
     id: window_tilted_long
+    # Ein Binärkontakt meldet nur on/off, auch bei „Öffnen wie Kippen behandeln“.
+    enabled: "{{ window_sensor_tv is string and not window_sensor_tv.startswith('binary_sensor.') }}"
   - trigger: state
     entity_id: !input window_sensor
     to:
